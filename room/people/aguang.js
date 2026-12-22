@@ -23,6 +23,8 @@ export default {
     shoeColor: 'grape',
   },
   says: ['嘿嘿嘿', '别怕，我只是切火锅料', '我什么都没做哦'],
+  // 恶作剧：偷偷跟着 Liren，趁他没看到戳一下
+  sneak: { who: 'owner', start: '嘘……', ouch: '💥 哎哟！', end: '嘿嘿嘿' },
   wear({ head, body }) {
     // 现成的发型都有刘海，做不出中分，所以除了眼睛，整颗头重画
     head.groups = {};
@@ -59,9 +61,9 @@ export default {
     body.ring('white', [0.15, 0.065], [0, 0.665, 0.01], { tilt: [10, 0, 0] });
 
     // 菜刀，跟着手一起动
-    const hand = body.parts.armR;
+    const hand = body.parts.armR.part('held', [-0.105, -0.26, 0.04]);
     const tilt = [0, 0, 50];
-    const along = (n) => [-0.105 - 0.766 * n, -0.26 + 0.643 * n, 0.04];
+    const along = (n) => [-0.766 * n, 0.643 * n, 0];
     hand.bar('ink', along(-0.08), along(0.09), 0.034);
     hand.flat('#dfe6f0', [[0.05, 0], [0.05, 0.5], [-0.03, 0.42], [-0.08, 0.28], [-0.08, 0]], 0.04, along(0.08), { tilt });
     hand.flat('berry', [[0.05, 0.27], [0.05, 0.5], [-0.03, 0.42], [-0.08, 0.28], [-0.08, 0.2], [-0.045, 0.3], [-0.01, 0.22], [0.02, 0.33]], 0.05, along(0.08), { tilt, line: false });

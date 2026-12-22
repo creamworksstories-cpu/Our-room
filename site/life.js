@@ -1,11 +1,12 @@
 // 小人自己过日子：走一走、坐一坐、偶尔说句话。
-import { walkMap, nearestFree, cellPos, route, seatsOf } from './layout.js';
+import { walkMap, nearestFree, cellAt, cellPos, route, seatsOf } from './layout.js';
 import { buildPerson, pose } from './person.js';
 import { toObject } from './draw.js';
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
 const SPEED = 1.35;
+const BACK = 1.2; // 恶作剧时站在对方背后多远
 
 export function moveIn(people, placed, room, still) {
   const map = walkMap(placed, room);
@@ -16,12 +17,24 @@ export function moveIn(people, placed, room, still) {
     const view = toObject(buildPerson(def), { shaded: false });
     const at = def.at ?? [room.size[0] / 2 + i, room.size[1] / 2];
     const [x, y] = cellPos(map, nearestFree(map, ...at));
-    return { id, def, view, x, y, h: 0, face: 0.4 + i * 0.6, act: 'idle', path: [], seat: null, goal: null, until: rand(1, 4), seed: i + 1, line: null, sayAt: rand(3, 9) + i * 4 };
+    return { id, def, view, x, y, h: 0, face: 0.4 + i * 0.6, act: 'idle', path: [], seat: null, goal: null, until: rand(1, 4), seed: i + 1, line: null, sayAt: rand(3, 9) + i * 4, sneakAt: rand(5, 10) };
   });
+  for (const p of folk) p.prey = folk.find((q) => q !== p && q.id === p.def.sneak?.who);
+
+  const say = (p, line, t) => { if (line) Object.assign(p, { line, hush: t + 2.5, sayAt: Math.max(p.sayAt, t + 6) }); };
+  const toward = (p, q) => Math.atan2(q.x - p.x, q.y - p.y);
+  const behind = (q, face) => [q.x - Math.sin(face) * BACK, q.y - Math.cos(face) * BACK];
+  const isFree = ([x, y]) => x > 0 && y > 0 && x < room.size[0] && y < room.size[1] && !map.block[cellAt(map, x, y)];
 
   function decide(p, t) {
     const here = nearestFree(map, p.x, p.y);
     p.seat = null;
+    if (p.prey && t > p.sneakAt && p.prey.act !== 'sit') {
+      [p.x, p.y] = cellPos(map, here);
+      Object.assign(p, { h: 0, path: [], act: 'sneak', look: 0, until: t + 25 });
+      say(p, p.def.sneak.start, t);
+      return;
+    }
     const open = seats.filter((s) => !folk.some((q) => q.seat === s.key || q.goal?.key === s.key));
     const goal = open.length && Math.random() < 0.45 ? pick(open) : null;
     const to = goal ? nearestFree(map, goal.x, goal.y) : pick(free);
@@ -32,26 +45,60 @@ export function moveIn(people, placed, room, still) {
     Object.assign(p, { path: path.slice(1), goal, act: 'walk' });
   }
 
+  function move(p, go) {
+    while (go > 0 && p.path.length) {
+      const [nx, ny] = p.path[0];
+      const d = Math.hypot(nx - p.x, ny - p.y);
+      if (d > 1e-3) p.want = Math.atan2(nx - p.x, ny - p.y);
+      if (d <= go) { p.x = nx; p.y = ny; p.path.shift(); go -= d; } else { p.x += ((nx - p.x) / d) * go; p.y += ((ny - p.y) / d) * go; go = 0; }
+    }
+  }
+
+  // 恶作剧：跟在 prey 背后，等他停下来又没看到自己，就戳一下
+  function sneak(p, dt, t) {
+    const q = p.prey;
+    if (t > p.until || q.act === 'sit') { Object.assign(p, { act: 'idle', path: [], until: t + 1, sneakAt: t + rand(2, 5) }); return; }
+    const d = Math.hypot(q.x - p.x, q.y - p.y);
+    const unseen = (p.x - q.x) * Math.sin(q.face) + (p.y - q.y) * Math.cos(q.face) < -0.7 * d;
+    const settled = (q.act === 'idle' || q.act === 'wave') && Math.cos((q.want ?? q.face) - q.face) > 0.98;
+    if (settled && unseen && Math.abs(d - BACK) < 0.15) {
+      Object.assign(p, { path: [], want: toward(p, q) });
+      if (Math.cos(p.want - p.face) < 0.98) return; // 先转过身
+      Object.assign(p, { act: 'stab', hit: t + 0.4, until: t + 1.5 });
+      q.until = Math.max(q.until, t + 1.5);
+      return;
+    }
+    if (t > p.look) {
+      p.look = t + 0.3;
+      const spot = behind(q, q.face);
+      const path = route(map, nearestFree(map, p.x, p.y), nearestFree(map, ...spot));
+      p.path = path ? [...path.slice(1), ...(isFree(spot) ? [spot] : [])] : [];
+    }
+    move(p, SPEED * 1.2 * dt);
+    if (!p.path.length) p.want = toward(p, q);
+  }
+
   function step(dt, t) {
     for (const p of folk) {
       if (p.act === 'walk') {
-        let go = SPEED * dt;
-        while (go > 0 && p.path.length) {
-          const [nx, ny] = p.path[0];
-          const d = Math.hypot(nx - p.x, ny - p.y);
-          if (d > 1e-3) p.want = Math.atan2(nx - p.x, ny - p.y);
-          if (d <= go) { p.x = nx; p.y = ny; p.path.shift(); go -= d; } else { p.x += ((nx - p.x) / d) * go; p.y += ((ny - p.y) / d) * go; go = 0; }
-        }
+        move(p, SPEED * dt);
         if (!p.path.length) {
           if (p.goal) {
             Object.assign(p, { x: p.goal.x, y: p.goal.y, h: p.goal.h - 0.3, want: p.goal.face, seat: p.goal.key, goal: null, act: 'sit', until: t + rand(9, 20) });
           } else {
-            const other = folk.find((q) => q !== p && Math.hypot(q.x - p.x, q.y - p.y) < 2.6);
-            p.want = other ? Math.atan2(other.x - p.x, other.y - p.y) : rand(0, Math.PI / 2);
+            const other = folk.find((q) => q !== p && q.act !== 'sneak' && Math.hypot(q.x - p.x, q.y - p.y) < 2.6);
+            // 被人跟着时侧身站，画面上才看得到背后的人
+            const sides = folk.some((q) => q.act === 'sneak' && q.prey === p) ? [Math.PI * 0.75, -Math.PI / 4].filter((f) => isFree(behind(p, f))) : [];
+            p.want = other ? toward(p, other) : sides[0] ?? rand(0, Math.PI / 2);
             p.act = other ? 'wave' : 'idle';
-            p.until = t + (other ? 2.2 : rand(2, 6));
+            p.until = t + (other ? 2.2 : sides.length ? rand(4, 6) : rand(2, 6));
           }
         }
+      } else if (p.act === 'sneak') {
+        sneak(p, dt, t);
+      } else if (p.act === 'stab') {
+        if (p.hit && t > p.hit) { p.hit = 0; Object.assign(p.prey, { act: 'ouch', until: t + 1.6 }); say(p.prey, p.def.sneak.ouch, t); }
+        if (t > p.until) { p.sneakAt = t + rand(15, 30); say(p, p.def.sneak.end, t); decide(p, t); }
       } else if (t > p.until) {
         if (p.act === 'wave') { p.act = 'idle'; p.until = t + rand(1, 3); } else if (!still) decide(p, t);
       }

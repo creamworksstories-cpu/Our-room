@@ -212,20 +212,26 @@ function hat(k, L) {
   }
 }
 
-// 每一帧摆姿势。act: idle 站着、walk 走路、sit 坐着、wave 招手
+// 每一帧摆姿势。act: idle 站着、walk 走路、sit 坐着、wave 招手、sneak 偷偷跟着、stab 戳人、ouch 被戳到跳起来
 export function pose(p, act, t, seed = 0) {
   const s = t + seed * 7.3;
   const ease = (o, k, v, r = 0.25) => { o.rotation[k] += (v - o.rotation[k]) * r; };
   const swing = Math.sin(s * 9);
   const walk = act === 'walk';
   const sit = act === 'sit';
-  p.body.position.y = walk ? Math.abs(Math.cos(s * 9)) * 0.045 : Math.sin(s * 2) * 0.006;
-  ease(p.legL, 'x', sit ? -1.45 : walk ? swing * 0.75 : 0);
-  ease(p.legR, 'x', sit ? -1.45 : walk ? -swing * 0.75 : 0);
+  const sneak = act === 'sneak';
+  const stab = act === 'stab';
+  const ouch = act === 'ouch';
+  p.body.position.y = ouch ? Math.abs(Math.sin(s * 9)) * 0.28 : walk ? Math.abs(Math.cos(s * 9)) * 0.045 : Math.sin(s * 2) * 0.006;
+  p.body.position.z = stab ? Math.max(0, Math.sin(s * 14)) * 0.25 : 0;
+  ease(p.body, 'x', sneak ? 0.16 : 0);
+  ease(p.legL, 'x', sit ? -1.45 : walk ? swing * 0.75 : sneak ? swing * 0.45 : 0);
+  ease(p.legR, 'x', sit ? -1.45 : walk ? -swing * 0.75 : sneak ? -swing * 0.45 : 0);
   ease(p.armL, 'x', walk ? -swing * 0.7 : sit ? -0.5 : 0);
-  ease(p.armR, 'x', walk ? swing * 0.7 : sit ? -0.5 : 0);
-  ease(p.armL, 'z', act === 'wave' ? 2.5 + Math.sin(s * 11) * 0.35 : 0.06 + Math.sin(s * 2) * 0.02);
-  ease(p.armR, 'z', -0.06 - Math.sin(s * 2) * 0.02);
+  ease(p.armR, 'x', walk ? swing * 0.7 : sit ? -0.5 : sneak ? -2.1 : stab ? -1.45 : 0);
+  if (p.held) ease(p.held, 'z', sneak || stab ? 2.27 : 0); // 手上的东西平时朝上，戳人时朝前
+  ease(p.armL, 'z', ouch ? 1.6 + swing * 0.6 : act === 'wave' ? 2.5 + Math.sin(s * 11) * 0.35 : 0.06 + Math.sin(s * 2) * 0.02);
+  ease(p.armR, 'z', ouch ? -1.6 + swing * 0.6 : -0.06 - Math.sin(s * 2) * 0.02);
   ease(p.head, 'z', walk ? swing * 0.03 : Math.sin(s * 0.7) * 0.05, 0.1);
   ease(p.head, 'y', walk ? 0 : Math.sin(s * 0.43) * 0.35, 0.05);
   const blink = s % 3.7 < 0.13;
