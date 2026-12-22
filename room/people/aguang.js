@@ -1,0 +1,70 @@
+// 阿桄。照本人的头像做的：银灰中分、小麦肤色、蓝眼睛、脸红坏笑，手里拿刀。
+import { shapes } from '../../site/kit.js';
+
+const HAIR = '#aeabc4';
+const SKIN = '#dfad86';
+const NAVY = '#2b3563';
+
+// 脸表面上的一点：给左右和高低，算出前后
+const face = (x, y, out = 1) => [x, y, 0.37 * out * Math.sqrt(1 - (x / 0.39) ** 2 - ((y - 0.34) / 0.36) ** 2)];
+
+export default {
+  name: '阿桄',
+  git: ['gwtan97-afk'],
+  at: [3, 7.5],
+  look: {
+    skin: SKIN,
+    hairColor: HAIR,
+    eyes: 'round',
+    eyeColor: '#1f63ff',
+    top: 'hoodie',
+    topColor: NAVY,
+    bottomColor: 'ink',
+    shoeColor: 'grape',
+  },
+  says: ['嘿嘿嘿', '别怕，我只是切火锅料', '我什么都没做哦'],
+  wear({ head, body }) {
+    // 现成的发型都有刘海，做不出中分，所以除了眼睛，整颗头重画
+    head.groups = {};
+    head.ball(SKIN, [0.78, 0.72, 0.74], [0, -0.02, 0], { detail: true, shade: 0.06 });
+
+    // 脸红、坏笑
+    for (const s of [-1, 1]) head.ball('#e8806c', [0.16, 0.085, 0.02], [s * 0.235, 0.17, 0.258], { line: false, shade: 0, tilt: [18, s * 41, 0] });
+    const mouth = [[-0.1, 0.19], [-0.055, 0.17], [0, 0.165], [0.06, 0.176], [0.115, 0.212]].map(([x, y]) => face(x, y, 1.01));
+    for (let i = 1; i < mouth.length; i++) head.bar('#8a3a3a', mouth[i - 1], mouth[i], 0.013, { line: false });
+
+    // 半垂的眼皮
+    for (const s of [-1, 1]) head.parts.eyes.ball(NAVY, [0.185, 0.068, 0.05], [s * 0.156, 0.034, 0.338], { line: false, shade: 0, tilt: [-6, s * 24, s * -4] });
+
+    // 头发：后面一整片，前面从头顶往两边分开，露出额头
+    const [w, h, d] = [0.88, 0.84, 0.86];
+    head.ball(HAIR, [w, h, d], [0, -0.05, -0.03], {
+      detail: true,
+      warp: ([x, y, z]) => {
+        const front = (2 * z) / d;
+        const edge = front > -0.05 ? -0.62 + 1.4 * Math.max(0, front) : -0.72;
+        const s = (2 * y) / h < edge ? 0.8 : 1;
+        return [x * s, y * s, z * s];
+      },
+    });
+    head.ball(HAIR, [0.7, 0.5, 0.36], [0, -0.12, -0.22]);
+    for (const s of [-1, 1]) {
+      head.ball(HAIR, [0.19, 0.46, 0.12], [s * 0.155, 0.37, 0.27], { tilt: [-34, s * 20, s * 44] });
+      head.ball(HAIR, [0.17, 0.5, 0.2], [s * 0.36, 0.05, 0.13], { tilt: [-6, s * 40, s * 8] });
+      head.tube(HAIR, [0.01, 0.09, 0.26], [s * 0.38, -0.14, 0.08], { tilt: [0, 0, s * 16], round: 0.01 });
+      head.tube(HAIR, [0.01, 0.1, 0.26], [s * 0.27, -0.23, -0.24], { tilt: [12, 0, s * 18], round: 0.01 });
+    }
+
+    // 白色毛领
+    body.ring('white', [0.15, 0.065], [0, 0.665, 0.01], { tilt: [10, 0, 0] });
+
+    // 菜刀，跟着手一起动
+    const hand = body.parts.armR;
+    const tilt = [0, 0, 50];
+    const along = (n) => [-0.105 - 0.766 * n, -0.26 + 0.643 * n, 0.04];
+    hand.bar('ink', along(-0.08), along(0.09), 0.034);
+    hand.flat('#dfe6f0', [[0.05, 0], [0.05, 0.5], [-0.03, 0.42], [-0.08, 0.28], [-0.08, 0]], 0.04, along(0.08), { tilt });
+    hand.flat('berry', [[0.05, 0.27], [0.05, 0.5], [-0.03, 0.42], [-0.08, 0.28], [-0.08, 0.2], [-0.045, 0.3], [-0.01, 0.22], [0.02, 0.33]], 0.05, along(0.08), { tilt, line: false });
+    hand.flat('berry', shapes.round(0.05, 0.05, 0.024), 0.05, along(0.2), { line: false });
+  },
+};
