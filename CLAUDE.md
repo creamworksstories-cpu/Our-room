@@ -29,8 +29,16 @@
 1. 确认有 Git 和 Node.js 20 以上。缺了就告诉他去哪里下载，装好再继续。
 2. 问他想显示的名字和 GitHub 名字。用 `https://api.github.com/users/GitHub名字` 查 `id`，在这个仓库设定（不要加 `--global`）：
    `git config user.name "GitHub名字"`、`git config user.email "id+GitHub名字@users.noreply.github.com"`。
-3. 做他的小人。先看 `room/people/` 有没有名字对得上、`git` 还是空的文件（例如 `friend.js` 是给 yuki 的）：有就只在 `git` 补上他的 GitHub 名字，造型已经设计好，他没说要换就不要动。没有才新增一个文件。
+3. 做他的小人。先看 `room/people/` 有没有名字对得上、`git` 还是空的文件（例如 `friend.js` 是给 Yuki 的）：有就只在 `git` 补上他的 GitHub 名字，造型已经设计好，他没说要换就不要动。没有才新增一个文件。
 4. 给他看预览，满意就上线，然后告诉他平时怎么说就行。
+
+## 有人说「帮我设定自动上线」
+
+让 `npm run ship` 能直接推上去，不用再按 Push origin：
+1. 装 GitHub 官方的 `gh`：Windows 用 `winget install GitHub.cli`，Mac 从 https://github.com/cli/cli/releases 下载，下载前先告诉他。
+2. 只替这个仓库设定：`git config --local --add credential.https://github.com.helper ""`，再 `git config --local --add credential.https://github.com.helper "!gh的完整路径 auth git-credential"`（路径用 `/`）。
+3. 请他自己在终端执行 `gh auth login -h github.com -p https -s workflow -w`，在浏览器输入代码并同意。代码和密码都不要替他输入，也不要叫他贴给你。
+4. 用 `git push --dry-run origin main` 确认。
 
 ## 坐标
 
