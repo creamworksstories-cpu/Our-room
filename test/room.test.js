@@ -1,0 +1,81 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Kit, shapes } from '../site/kit.js';
+import { placeAll, problems, walkMap, route, cellAt, nearestFree, seatsOf } from '../site/layout.js';
+import { check, tryBuild } from '../tools/check.mjs';
+
+const room = { size: [10, 10], height: 4, door: { wall: 'left', at: 7.6 } };
+const thing = (id, def) => ({ id, def: { name: id, build() {}, ...def } });
+const issues = (...t) => problems(placeAll(t), room);
+
+test('现在的房间没有问题', async () => {
+  const r = await check();
+  assert.deepEqual(r.bad, []);
+});
+
+test('重叠会被发现，刚好贴着不算', () => {
+  const a = thing('a', { at: [1, 1], size: [2, 1, 1] });
+  assert.equal(issues(a, thing('b', { at: [2.5, 1.5], size: [1, 1, 1] })).length, 1);
+  assert.deepEqual(issues(a, thing('b', { at: [3, 1], size: [1, 1, 1] })), []);
+});
+
+test('转 90 度后宽和深对调', () => {
+  const [p] = placeAll([thing('a', { at: [0, 0], size: [2, 1, 3], turn: 1 })]);
+  assert.ok(Math.abs(p.rect.x1 - 1) < 1e-9 && Math.abs(p.rect.y1 - 2) < 1e-9);
+});
+
+test('放到房间外、挡门、墙上重叠都会被发现', () => {
+  assert.match(issues(thing('a', { at: [9.5, 0], size: [1, 1, 1] }))[0], /外面/);
+  assert.match(issues(thing('a', { wall: 'left', at: [8, 1], size: [1, 1, 0.1] }))[0], /门/);
+  assert.match(issues(thing('a', { wall: 'right', at: [1, 1], size: [2, 1, 0.1] }), thing('b', { wall: 'right', at: [2, 1.5], size: [2, 1, 0.1] }))[0], /重叠/);
+  assert.deepEqual(issues(thing('a', { wall: 'right', at: [1, 1], size: [2, 1, 0.1] }), thing('b', { wall: 'left', at: [1, 1], size: [2, 1, 0.1] })), []);
+});
+
+test('桌上的东西跟着桌子走，也跟着转', () => {
+  const cup = thing('cup', { on: 'table', at: [0.5, 0], size: [0.2, 0.2, 0.2] });
+  const at = (table) => placeAll([thing('table', { size: [2, 1, 0.7], top: 0.7, ...table }), cup]).find((p) => p.id === 'cup');
+  const a = at({ at: [2, 2] });
+  assert.deepEqual([a.x, a.y, a.z], [3.5, 2.5, 0.7]);
+  const b = at({ at: [2, 2], turn: 1 });
+  assert.ok(Math.abs(b.x - 2.5) < 1e-9 && Math.abs(b.y - 2.5) < 1e-9);
+});
+
+test('放在不存在的东西上，或互相叠，会说清楚而不是卡死', () => {
+  assert.match(issues(thing('a', { on: 'nope', at: [0, 0], size: [1, 1, 1] }))[0], /没有这样东西/);
+  assert.equal(issues(thing('a', { on: 'b', at: [0, 0], size: [1, 1, 1] }), thing('b', { on: 'a', at: [0, 0], size: [1, 1, 1] })).length, 2);
+});
+
+test('小人会绕路，被围住就走不到', () => {
+  const wall = placeAll([thing('w', { at: [4, 0], size: [1, 9, 1] })]);
+  const m = walkMap(wall, room);
+  const path = route(m, cellAt(m, 2, 2), cellAt(m, 7, 2));
+  assert.ok(Math.max(...path.map((p) => p[1])) > 9);
+  const full = walkMap(placeAll([thing('w', { at: [4, 0], size: [1, 10, 1] })]), room);
+  assert.equal(route(full, cellAt(full, 2, 2), cellAt(full, 7, 2)), null);
+  assert.ok(nearestFree(m, 4.5, 4) >= 0);
+});
+
+test('座位上放了东西就不能坐', () => {
+  const sofa = thing('sofa', { at: [3, 0], size: [2, 1, 1], top: 0.5, seats: [[-0.4, 0.5, 0], [0.4, 0.5, 0]] });
+  const cat = thing('cat', { on: 'sofa', at: [0.4, 0], size: [0.5, 0.5, 0.5] });
+  assert.equal(seatsOf(placeAll([sofa])).length, 2);
+  assert.deepEqual(seatsOf(placeAll([sofa, cat])).map((s) => s.key), ['sofa:0']);
+});
+
+test('每种形状的尺寸和位置都对', () => {
+  const size = (f) => { const k = new Kit(); f(k); const b = k.bounds(); return b.max.map((v, i) => +(v - b.min[i]).toFixed(3)); };
+  assert.deepEqual(size((k) => k.box('berry', [1, 2, 3])), [1, 2, 3]);
+  assert.deepEqual(size((k) => k.ball('berry', [1, 2, 3])), [1, 2, 3]);
+  assert.deepEqual(size((k) => k.tube('berry', [0.5, 0.5, 2])), [1, 2, 1]);
+  const k = new Kit();
+  k.flat('mango', shapes.star(0.2), 0.05, [0, 1, 0]);
+  k.bar('wood', [0, 0, 0], [0, 1, 0], 0.05);
+  assert.equal(new Kit().box('berry', [1, 1, 1], [0, 0.5, 0]).bounds().min[1], 0.5);
+  assert.throws(() => new Kit().box('nocolor', [1, 1, 1]), /没有/);
+});
+
+test('画错的东西会报出来', () => {
+  assert.throws(() => tryBuild({ build(k) { k.box('berry', [1, 1, 1]); oops(); } }));
+  assert.throws(() => tryBuild({ build(k) { k.picture({ size: [1, 1], draw(c) { c.fillRect(0, 0, 1, 1); nope.x = 1; } }); } }));
+  assert.throws(() => tryBuild({ build(k) { k.part('a').box('berry', [1, 1, 1]); }, live({ b }) { b.rotation.x = 1; } }));
+});

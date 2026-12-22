@@ -1,0 +1,313 @@
+// 展示网站：载入房间、镜头、点选、白天晚上。
+import * as THREE from 'three';
+import { Kit } from './kit.js';
+import { placeAll } from './layout.js';
+import { toObject, outlineDim } from './draw.js';
+import { buildShell, buildGrid } from './shell.js';
+import { moveIn } from './life.js';
+
+const $ = (id) => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
+
+// 斜视角：镜头方向固定，只平移和放大
+const TILT = (31 * Math.PI) / 180;
+const Q = Math.SQRT1_2;
+const RIGHT = [Q, 0, -Q];
+const UP = [-Math.sin(TILT) * Q, Math.cos(TILT), -Math.sin(TILT) * Q];
+const flatten = (x, y, z) => [x * RIGHT[0] + z * RIGHT[2], x * UP[0] + y * UP[1] + z * UP[2]];
+
+function ago(iso) {
+  const s = (Date.now() - new Date(iso)) / 1000;
+  if (s < 90) return '刚刚';
+  if (s < 3600) return `${Math.round(s / 60)} 分钟前`;
+  if (s < 86400) return `${Math.round(s / 3600)} 小时前`;
+  if (s < 86400 * 30) return `${Math.round(s / 86400)} 天前`;
+  const d = new Date(iso);
+  return `${d.getFullYear()} 年 ${d.getMonth() + 1} 月 ${d.getDate()} 日`;
+}
+
+export async function start(manifest, base) {
+  const broken = [];
+  const get = async (file) => (await import(new URL(file, base))).default;
+  const getAll = async (list) => (await Promise.all(list.map((e) => get(e.file).then((def) => ({ ...e, def }), (err) => { console.error(e.file, err); broken.push(e.id); return null; })))).filter(Boolean);
+
+  const room = await get('room/room.js');
+  const [patterns, things, people] = await Promise.all([getAll(manifest.patterns), getAll(manifest.things), getAll(manifest.people)]);
+
+  // ---- 场景 ----
+  const canvas = $('view');
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  const scene = new THREE.Scene();
+  const [W, D] = room.size;
+  const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 200);
+  camera.position.set(W / 2 + 60 * Math.cos(TILT) * Q, 60 * Math.sin(TILT), D / 2 + 60 * Math.cos(TILT) * Q);
+  camera.lookAt(W / 2, 0, D / 2);
+  const camAt = flatten(...camera.position.toArray());
+
+  const sky = new THREE.HemisphereLight('#fff6e6', '#e8b7a0', 1.7);
+  const sun = new THREE.DirectionalLight('#fff3d8', 2.1);
+  sun.position.set(W / 2 - 7, 15, D / 2 + 9);
+  sun.target.position.set(W / 2, 0, D / 2);
+  sun.castShadow = true;
+  const reach = Math.max(W, D) * 0.85;
+  Object.assign(sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: 50 });
+  sun.shadow.mapSize.setScalar(2048);
+  sun.shadow.bias = -0.0006;
+  sun.shadow.normalBias = 0.03;
+  sun.shadow.radius = 3;
+  scene.add(sky, sun, sun.target);
+
+  const shell = buildShell(room, new Map(patterns.map((p) => [p.id, p.def])));
+  const grid = buildGrid(room);
+  scene.add(shell.root, grid);
+
+  // ---- 家具 ----
+  const records = new Map(manifest.things.map((t) => [t.id, t]));
+  const views = [];
+  for (const p of placeAll(things)) {
+    if (p.lost) { broken.push(p.id); continue; }
+    try {
+      const k = new Kit();
+      p.def.build(k);
+      const v = toObject(k);
+      v.object.position.set(p.x, p.z + (p.kind === 'wall' || p.kind === 'rug' ? 0 : 0.014), p.y);
+      v.object.rotation.y = (p.turn * Math.PI) / 2;
+      v.object.userData.pick = { kind: 'thing', place: p, view: v };
+      const top = p.kind === 'wall' ? p.z + p.def.size[1] : p.z + p.def.size[2];
+      views.push(Object.assign(v, { place: p, top }));
+      scene.add(v.object);
+    } catch (e) { console.error(p.id, e); broken.push(p.id); }
+  }
+  const life = moveIn(people, placeAll(things), room, matchMedia('(prefers-reduced-motion: reduce)').matches);
+  for (const p of life.folk) { p.view.object.userData.pick = { kind: 'person', person: p, view: p.view }; scene.add(p.view.object); }
+  document.fonts?.addEventListener?.('loadingdone', () => { for (const v of views) v.redraw(); });
+
+  // ---- 镜头 ----
+  const view = { x: 0, y: 0, zoom: 40 };
+  let size = [0, 0];
+  let touched = false;
+  const hy = room.height * UP[1] + 0.3;
+  const bounds = { x0: -D * Q - 0.4, x1: W * Q + 0.4, y0: flatten(W, -0.6, D)[1], y1: hy };
+  const fitZoom = () => {
+    const wide = size[0] > 860;
+    const pad = wide ? { l: 24, r: 330, t: 40, b: 60 } : { l: 6, r: 6, t: 84, b: 130 };
+    const [aw, ah] = [size[0] - pad.l - pad.r, size[1] - pad.t - pad.b];
+    return { zoom: Math.min(aw / (bounds.x1 - bounds.x0), ah / (bounds.y1 - bounds.y0)), dx: (pad.r - pad.l) / 2, dy: (pad.b - pad.t) / 2 };
+  };
+  function fit() {
+    const f = fitZoom();
+    view.zoom = f.zoom;
+    view.x = (bounds.x0 + bounds.x1) / 2 + f.dx / f.zoom;
+    view.y = (bounds.y0 + bounds.y1) / 2 - f.dy / f.zoom;
+    touched = false;
+    aim();
+  }
+  function aim() {
+    view.x = Math.min(bounds.x1 + 3, Math.max(bounds.x0 - 3, view.x));
+    view.y = Math.min(bounds.y1 + 3, Math.max(bounds.y0 - 3, view.y));
+    const [hw, hh] = [size[0] / 2 / view.zoom, size[1] / 2 / view.zoom];
+    camera.left = view.x - hw - camAt[0];
+    camera.right = view.x + hw - camAt[0];
+    camera.top = view.y + hh - camAt[1];
+    camera.bottom = view.y - hh - camAt[1];
+    camera.updateProjectionMatrix();
+  }
+  const toScreen = (x, y, z) => { const [a, b] = flatten(x, y, z); return [size[0] / 2 + (a - view.x) * view.zoom, size[1] / 2 - (b - view.y) * view.zoom]; };
+  function zoomAt(px, py, k) {
+    const min = fitZoom().zoom * 0.7;
+    const next = Math.min(260, Math.max(min, view.zoom * k));
+    const [ox, oy] = [px - size[0] / 2, size[1] / 2 - py];
+    view.x += ox / view.zoom - ox / next;
+    view.y += oy / view.zoom - oy / next;
+    view.zoom = next;
+    touched = true;
+    aim();
+  }
+  function resize() {
+    size = [innerWidth, innerHeight];
+    renderer.setSize(...size, false);
+    if (touched) aim(); else fit();
+  }
+  addEventListener('resize', resize);
+  resize();
+
+  // ---- 点选 ----
+  const ray = new THREE.Raycaster();
+  const labels = $('labels');
+  const card = el('div', 'card');
+  let chosen = null;
+  function hit(px, py) {
+    ray.setFromCamera(new THREE.Vector2((px / size[0]) * 2 - 1, 1 - (py / size[1]) * 2), camera);
+    for (const h of ray.intersectObjects(scene.children, true)) {
+      if (h.object === shell.floor) return grid.visible ? { kind: 'tile', x: Math.floor(h.point.x), y: Math.floor(h.point.z) } : null;
+      for (let o = h.object; o; o = o.parent) if (o.userData.pick) return o.userData.pick;
+    }
+    return null;
+  }
+  const same = (a, b) => a && b && a.kind === b.kind && (a.kind === 'tile' ? a.x === b.x && a.y === b.y : a.view === b.view);
+  function choose(p) {
+    chosen?.view?.highlight(false);
+    chosen = p && !same(p, chosen) ? p : null;
+    card.remove();
+    if (!chosen) return;
+    chosen.view?.highlight(true);
+    card.replaceChildren();
+    const row = (t) => card.append(el('span', '', t));
+    if (chosen.kind === 'tile') {
+      card.append(el('b', '', `第 [${chosen.x}, ${chosen.y}] 格`));
+      row('空的，可以叫 Claude 放东西在这里');
+    } else if (chosen.kind === 'person') {
+      card.append(el('b', '', chosen.person.def.name));
+      row('住在这里');
+    } else {
+      const { place } = chosen;
+      const r = records.get(place.id) ?? {};
+      card.append(el('b', '', place.def.name));
+      if (r.added) row(`${r.added.who} 加的，${ago(r.added.when)}`);
+      if (r.changed && r.changed.when !== r.added?.when) row(`${r.changed.who} 改过，${ago(r.changed.when)}`);
+      if (!r.added && !r.changed && manifest.local) row('还没上线，只有这台电脑看得到');
+      if (grid.visible) row(place.kind === 'wall' ? `${place.wall === 'left' ? '左' : '右'}墙第 ${place.rect.x0} 格，离地 ${place.rect.y0}` : place.kind === 'on' ? `放在「${views.find((v) => v.place.key === place.on)?.place.def.name}」上` : `从第 [${place.rect.x0}, ${place.rect.y0}] 格开始`);
+    }
+    labels.append(card);
+  }
+
+  const fingers = new Map();
+  let moved = 0;
+  let pinch = 0;
+  canvas.addEventListener('pointerdown', (e) => { canvas.setPointerCapture(e.pointerId); fingers.set(e.pointerId, [e.clientX, e.clientY]); if (fingers.size === 1) moved = 0; pinch = 0; });
+  canvas.addEventListener('pointermove', (e) => {
+    const was = fingers.get(e.pointerId);
+    if (!was) { if (e.pointerType === 'mouse') canvas.classList.toggle('point', !!hit(e.clientX, e.clientY)); return; }
+    const now = [e.clientX, e.clientY];
+    if (fingers.size === 1) {
+      moved += Math.hypot(now[0] - was[0], now[1] - was[1]);
+      if (moved > 6) {
+        canvas.classList.add('drag');
+        view.x -= (now[0] - was[0]) / view.zoom;
+        view.y += (now[1] - was[1]) / view.zoom;
+        touched = true;
+        aim();
+      }
+    }
+    fingers.set(e.pointerId, now);
+    if (fingers.size === 2) {
+      moved = 99;
+      const [a, b] = [...fingers.values()];
+      const d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+      if (pinch) zoomAt((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, d / pinch);
+      pinch = d;
+    }
+  });
+  const lift = (e) => {
+    if (!fingers.delete(e.pointerId)) return;
+    canvas.classList.remove('drag');
+    pinch = 0;
+    if (e.type === 'pointerup' && moved <= 6) choose(hit(e.clientX, e.clientY));
+  };
+  canvas.addEventListener('pointerup', lift);
+  canvas.addEventListener('pointercancel', lift);
+  canvas.addEventListener('wheel', (e) => { e.preventDefault(); zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015))); }, { passive: false });
+  addEventListener('keydown', (e) => { if (e.key === 'Escape') { choose(null); openNews(false); } });
+
+  // ---- 按钮 ----
+  const hour = new Date().getHours() + new Date().getMinutes() / 60;
+  let night = hour < 6.5 || hour >= 18.75;
+  let dark = night ? 1 : 0;
+  function light() {
+    document.body.classList.toggle('night', night);
+    $('b-night').setAttribute('aria-pressed', night);
+    $('b-night').textContent = night ? '开灯看' : '关灯看';
+    for (const v of views) v.redraw();
+  }
+  function mood() {
+    sky.color.lerpColors(new THREE.Color('#fff6e6'), new THREE.Color('#8d8be0'), dark);
+    sky.groundColor.lerpColors(new THREE.Color('#e8b7a0'), new THREE.Color('#4b3a78'), dark);
+    sky.intensity = 1.7 - dark * 0.45;
+    sun.color.lerpColors(new THREE.Color('#fff3d8'), new THREE.Color('#8fa0ff'), dark);
+    sun.intensity = 2.1 - dark * 1.6;
+    outlineDim(1 - dark * 0.45);
+    for (const v of views) v.setNight(dark > 0.5, dark);
+  }
+  light();
+  mood();
+  $('b-night').onclick = () => { document.body.classList.add('ready'); night = !night; light(); };
+
+  const axis = [];
+  for (let x = 0; x < W; x++) axis.push([el('div', 'axis', `${x}`), x + 0.5, D + 0.25]);
+  for (let y = 0; y < D; y++) axis.push([el('div', 'axis', `${y}`), W + 0.25, y + 0.5]);
+  $('b-grid').onclick = () => {
+    grid.visible = !grid.visible;
+    $('b-grid').setAttribute('aria-pressed', grid.visible);
+    for (const [e] of axis) if (grid.visible) labels.append(e); else e.remove();
+    choose(null);
+  };
+  $('b-in').onclick = () => zoomAt(size[0] / 2, size[1] / 2, 1.35);
+  $('b-out').onclick = () => zoomAt(size[0] / 2, size[1] / 2, 1 / 1.35);
+  $('b-fit').onclick = fit;
+  const openNews = (on) => { $('news').classList.toggle('open', on); $('b-news').setAttribute('aria-expanded', on); };
+  $('b-news').onclick = () => openNews(!$('news').classList.contains('open'));
+
+  // ---- 文字 ----
+  document.title = room.name;
+  $('title').querySelector('h1').textContent = room.name;
+  $('title').querySelector('p').textContent = `${things.length} 样东西，${people.length} 个人住`;
+  const list = $('news').querySelector('ol');
+  for (const c of manifest.changes) { const li = el('li', '', c.what); li.append(el('small', '', `${c.who}，${ago(c.when)}`)); list.append(li); }
+  if (!manifest.changes.length) list.append(el('li', 'empty', '还没有改动记录。上线以后，谁改了什么会列在这里。'));
+  if (broken.length) { $('broken').hidden = false; $('broken').textContent = `有 ${broken.length} 样东西坏了，没显示出来：${broken.join('、')}`; }
+  for (const id of ['title', 'news', 'tools']) $(id).hidden = false;
+
+  for (const p of life.folk) { p.tag = el('div', 'name', p.def.name); p.say = el('div', 'say'); p.say.hidden = true; labels.append(p.tag, p.say); }
+  const put = (e, x, y, bottom) => {
+    let left = x - e.offsetWidth / 2;
+    if (bottom) { const c = Math.max(8, Math.min(size[0] - e.offsetWidth - 8, left)); e.style.setProperty('--tail', `${Math.max(-e.offsetWidth / 2 + 18, Math.min(e.offsetWidth / 2 - 18, left - c))}px`); left = c; }
+    e.style.transform = `translate(${Math.round(left)}px, ${Math.round(bottom ? Math.max(8, y - e.offsetHeight - 10) : y)}px)`;
+  };
+
+  // ---- 每一帧 ----
+  let before = performance.now();
+  let t = 0;
+  const dead = new Set();
+  renderer.setAnimationLoop((now) => {
+    const dt = Math.min(0.1, (now - before) / 1000);
+    before = now;
+    t += dt;
+    const to = night ? 1 : 0;
+    if (dark !== to) { dark += Math.sign(to - dark) * Math.min(Math.abs(to - dark), dt * 1.4); mood(); }
+    life.step(dt, t);
+    for (const v of views) {
+      v.tick(t, night);
+      if (v.place.def.live && !dead.has(v)) { try { v.place.def.live(v.parts, t, night); } catch (e) { console.error(v.place.key, e); dead.add(v); } }
+    }
+    renderer.render(scene, camera);
+    for (const p of life.folk) {
+      const [x, y] = toScreen(p.x, p.h, p.y);
+      put(p.tag, x, y + 6);
+      p.say.hidden = !p.line || chosen?.person === p;
+      if (p.line) { if (p.say.textContent !== p.line) p.say.textContent = p.line; const [a, b] = toScreen(p.x, p.h + 1.62, p.y); put(p.say, a, b, true); }
+    }
+    if (chosen) {
+      const at = chosen.kind === 'tile' ? [chosen.x + 0.5, 0, chosen.y + 0.5] : chosen.kind === 'person' ? [chosen.person.x, chosen.person.h + 1.62, chosen.person.y] : [chosen.place.x, views.find((v) => v === chosen.view).top, chosen.place.y];
+      put(card, ...toScreen(...at), true);
+    }
+    if (grid.visible) for (const [e, x, y] of axis) { const [a, b] = toScreen(x, 0, y); put(e, a, b - 8); }
+  });
+
+  // ---- 有人上线了新改动，就自动换成最新的 ----
+  const watch = async () => {
+    try {
+      const m = await (await fetch(`manifest.json?t=${Date.now()}`, { cache: 'no-store' })).json();
+      if (m.rev && m.rev !== manifest.rev) {
+        $('note').textContent = '房间有新改动，正在更新…';
+        $('note').hidden = false;
+        setTimeout(() => location.reload(), 900);
+        return;
+      }
+    } catch { /* 断网就下次再看 */ }
+    setTimeout(watch, manifest.local ? 1500 : 60000);
+  };
+  setTimeout(watch, manifest.local ? 1500 : 60000);
+}

@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>我们的房间</title>
+<meta name="description" content="和朋友一起用 Claude Code 改的一个房间">
+<meta name="theme-color" content="#ffc75a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 3 29 11v13L16 31 3 24V11z' fill='%23e2468c' stroke='%233a1f35' stroke-width='2'/%3E%3Cpath d='M3 11l13 8 13-8M16 19v12' fill='none' stroke='%233a1f35' stroke-width='2'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=ZCOOL+KuaiLe&display=swap">
+<style>html{background:#ffc75a}html,body{margin:0;height:100%}#boot{position:fixed;inset:0;display:grid;place-items:center;font:16px/1.7 "PingFang SC","Microsoft YaHei",sans-serif;color:#3a1f35;text-align:center;padding:24px}</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js"}}</script>
+</head>
+<body>
+<canvas id="view" aria-label="房间画面，可以拖动和放大，点一样东西看是谁加的"></canvas>
+<header id="title" hidden><h1></h1><p></p></header>
+<div id="labels"></div>
+<div id="note" role="status" hidden></div>
+<aside id="news" hidden aria-label="最近改动"><h2>最近改动</h2><p id="broken" hidden></p><ol></ol></aside>
+<nav id="tools" hidden aria-label="看房间的工具">
+  <button id="b-news" aria-expanded="false" aria-controls="news">最近改动</button>
+  <button id="b-night" aria-pressed="false">关灯看</button>
+  <button id="b-grid" aria-pressed="false">显示格子</button>
+  <span class="zoom"><button id="b-out" aria-label="缩小">−</button><button id="b-fit">看全部</button><button id="b-in" aria-label="放大">+</button></span>
+</nav>
+<div id="boot" role="status">正在布置房间…</div>
+<script type="module">
+  // 先读最新的清单，再按清单里的版本载入房间，这样永远看到最新的
+  const boot = document.getElementById('boot');
+  try {
+    const r = await fetch('manifest.json?t=' + Date.now(), { cache: 'no-store' });
+    if (!r.ok) throw new Error('manifest ' + r.status);
+    const m = await r.json();
+    const base = new URL(m.base || './', location.href);
+    const css = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: new URL('site/style.css', base) });
+    const ready = new Promise((ok) => { css.onload = css.onerror = ok; });
+    document.head.append(css);
+    const app = await import(new URL('site/main.js', base));
+    await ready;
+    await app.start(m, base);
+    boot.remove();
+  } catch (e) {
+    console.error(e);
+    boot.textContent = '房间打不开。检查一下网络，再刷新试试。';
+  }
+</script>
+</body>
+</html>

@@ -1,0 +1,136 @@
+// 上线前的检查：每样东西能不能画出来、有没有超出自己写的尺寸、有没有重叠。
+import { fileURLToPath } from 'node:url';
+import { Kit, hex } from '../site/kit.js';
+import { placeAll, problems, walkMap, nearestFree, route, seatsOf, cellAt } from '../site/layout.js';
+import { OPTIONS, buildPerson } from '../site/person.js';
+import { files, load } from './scan.mjs';
+
+const MAX_POINTS = 20000;
+const num = (v) => typeof v === 'number' && Number.isFinite(v);
+const nums = (v, n) => Array.isArray(v) && v.length === n && v.every(num);
+
+// 假画布：什么都接受，用来试跑 draw
+const fakeCanvas = () => {
+  const any = new Proxy(function () {}, { get: (_, k) => (k === Symbol.toPrimitive ? () => 10 : k === 'width' ? 10 : any), apply: () => any, set: () => true });
+  return any;
+};
+const xyz = () => ({ x: 0, y: 0, z: 0, set() {}, setScalar() {} });
+const fakePart = () => ({ position: xyz(), rotation: xyz(), scale: xyz(), visible: true });
+
+export function tryBuild(def) {
+  const k = new Kit();
+  def.build(k);
+  const parts = {};
+  (function walk(kit) {
+    for (const p of kit.pictures) {
+      if (!nums(p.size, 2)) throw new Error('picture 的 size 要写成 [宽, 高]');
+      for (const night of [false, true]) p.draw(fakeCanvas(), p.size[0] * 100, p.size[1] * 100, 1.5, night);
+    }
+    for (const [name, p] of Object.entries(kit.parts)) { parts[name] = fakePart(); walk(p); }
+  })(k);
+  for (const t of [0, 1.5, 100]) def.live?.(parts, t, t > 1);
+  return k;
+}
+
+export async function check() {
+  const bad = [];
+  const warn = [];
+  const say = (file, msg) => bad.push(`${file}：${msg}`);
+  const room = await load('room/room.js').catch((e) => { say('room/room.js', `打不开，${e.message}`); return null; });
+  const out = { bad, warn, room, placed: [], things: [], people: [] };
+  if (!room) return out;
+  if (!nums(room.size, 2) || room.size.some((n) => n < 4 || n > 30) || !num(room.height)) { say('room/room.js', 'size 要写成 [宽, 深]，每边 4 到 30 格，height 是数字'); return out; }
+
+  const patterns = new Map();
+  for (const { id, file } of files('patterns')) {
+    try {
+      const p = await load(file);
+      if (!p?.name || !['floor', 'wall'].includes(p.for)) throw new Error("要有 name，for 写 'floor' 或 'wall'");
+      p.draw(fakeCanvas(), 100, p.for === 'wall' ? room.height * 100 : 1, 1);
+      patterns.set(id, p.for);
+    } catch (e) { say(file, e.message); }
+  }
+  const need = [['floor', room.floor], ...(room.areas ?? []).map((a) => ['floor', a.pattern]), ['wall', room.walls?.left], ['wall', room.walls?.right]];
+  for (const [kind, id] of need) if (patterns.get(id) !== kind) say('room/room.js', `没有「${id}」这种${kind === 'floor' ? '地板' : '墙纸'}`);
+
+  let total = 0;
+  for (const { id, file, okName } of files('things')) {
+    if (!okName) say(file, '文件名只能用小写英文、数字和 -');
+    try {
+      const def = await load(file);
+      if (!def?.name) throw new Error('要有 name（中文名字）');
+      if (!nums(def.size, 3) || def.size.some((n) => n <= 0)) throw new Error(def.wall ? 'size 要写成 [宽, 高, 突出墙面]' : 'size 要写成 [宽, 深, 高]');
+      for (const s of [def, ...(def.more ?? [])]) if (!nums(s.at, 2)) throw new Error('at 要写成 [数字, 数字]');
+      for (const s of def.seats ?? []) if (!nums(s, 3)) throw new Error('seats 每个位置要写成 [左右, 高, 前后]');
+      if (def.wall && !['left', 'right'].includes(def.wall)) throw new Error("wall 写 'left' 或 'right'");
+      if (typeof def.build !== 'function') throw new Error('要有 build(k)');
+      const k = tryBuild(def);
+      const n = k.count();
+      total += n * (1 + (def.more?.length ?? 0));
+      if (!n && !k.pictures.length) throw new Error('build 里什么都没画');
+      if (n > MAX_POINTS) throw new Error(`太复杂了（${n} 个点，上限 ${MAX_POINTS}），少用一些圆形`);
+      const b = k.bounds();
+      if (![...b.min, ...b.max].every(Number.isFinite)) throw new Error('形状里有算不出来的数字');
+      const [w, s1, s2] = def.size;
+      const [h, d] = def.wall ? [s1, s2] : [s2, s1];
+      const zMin = def.wall ? 0 : -d / 2;
+      const zMax = def.wall ? d : d / 2;
+      const over = [];
+      const T = 0.03;
+      if (b.min[0] < -w / 2 - T || b.max[0] > w / 2 + T) over.push(`左右画到 ${b.min[0].toFixed(2)} ~ ${b.max[0].toFixed(2)}，应在 ±${w / 2} 内`);
+      if (b.min[2] < zMin - T || b.max[2] > zMax + T) over.push(`前后画到 ${b.min[2].toFixed(2)} ~ ${b.max[2].toFixed(2)}，应在 ${zMin} ~ ${zMax} 内`);
+      if (b.min[1] < -T || b.max[1] > h + T) over.push(`上下画到 ${b.min[1].toFixed(2)} ~ ${b.max[1].toFixed(2)}，应在 0 ~ ${h} 内`);
+      if (over.length) throw new Error(`画出来的样子超出 size：${over.join('；')}`);
+      out.things.push({ id, def });
+    } catch (e) { say(file, e.message); }
+  }
+  if (total > 500000) warn.push(`房间里的东西加起来很复杂了（${total} 个点），旧手机可能会卡`);
+
+  out.placed = placeAll(out.things);
+  bad.push(...problems(out.placed, room));
+
+  const map = walkMap(out.placed, room);
+  for (const { id, file, okName } of files('people')) {
+    if (!okName) say(file, '文件名只能用小写英文、数字和 -');
+    try {
+      const def = await load(file);
+      if (!def?.name) throw new Error('要有 name');
+      if (def.git !== undefined && !Array.isArray(def.git)) throw new Error("git 要写成 ['名字']");
+      if ((def.git ?? []).some((g) => String(g).includes('@'))) throw new Error('git 里不要写邮箱，仓库是公开的，写 Git 名字就好');
+      for (const [key, opts] of Object.entries(OPTIONS)) {
+        const v = def.look?.[key];
+        if (v !== undefined && !Object.hasOwn(opts, v)) throw new Error(`look.${key} 没有「${v}」，可以用：${Object.keys(opts).join('、')}`);
+      }
+      for (const [key, v] of Object.entries(def.look ?? {})) if (/color$|skin/i.test(key)) hex(v);
+      if ((def.says ?? []).some((s) => [...String(s)].length > 24)) throw new Error('says 每句最多 24 个字');
+      const k = buildPerson(def);
+      if (k.count() > MAX_POINTS) throw new Error('小人太复杂了');
+      if (def.at && !nums(def.at, 2)) throw new Error('at 要写成 [数字, 数字]');
+      out.people.push({ id, def });
+    } catch (e) { say(file, e.message); }
+  }
+
+  const start = nearestFree(map, room.size[0] / 2, room.size[1] / 2);
+  if (start < 0) bad.push('房间塞满了，小人没有地方站');
+  else {
+    for (const s of seatsOf(out.placed)) {
+      const near = nearestFree(map, s.x, s.y);
+      if (!route(map, start, near)) warn.push(`小人走不到座位 ${s.key}，旁边被堵住了`);
+    }
+    for (const { id, def } of out.people) if (def.at && map.block[cellAt(map, ...def.at)]) warn.push(`${def.name}（${id}）一开始站的地方有东西，会自动挪到旁边`);
+  }
+  return out;
+}
+
+export function report({ bad, warn, things, people }) {
+  for (const w of warn) console.log(`提醒：${w}`);
+  if (bad.length) {
+    console.log(`\n有 ${bad.length} 个问题要先改好：`);
+    for (const b of bad) console.log(`- ${b}`);
+    return false;
+  }
+  console.log(`检查通过：${things.length} 样东西，${people.length} 个人。`);
+  return true;
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) process.exit(report(await check()) ? 0 : 1);
