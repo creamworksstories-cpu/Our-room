@@ -29,7 +29,7 @@
 1. 确认有 Git 和 Node.js 20 以上。缺了就告诉他去哪里下载，装好再继续。
 2. 问他想显示的名字和 GitHub 名字。用 `https://api.github.com/users/GitHub名字` 查 `id`，在这个仓库设定（不要加 `--global`）：
    `git config user.name "GitHub名字"`、`git config user.email "id+GitHub名字@users.noreply.github.com"`。
-3. 做他的小人。`room/people/friend.js` 的 `git` 还是空的，就是给第一位朋友的占位，直接改成他的；已经有人用了就新增一个文件。`git` 填他的 GitHub 名字。
+3. 做他的小人。先看 `room/people/` 有没有名字对得上、`git` 还是空的文件（例如 `friend.js` 是给 yuki 的）：有就只在 `git` 补上他的 GitHub 名字，造型已经设计好，他没说要换就不要动。没有才新增一个文件。
 4. 给他看预览，满意就上线，然后告诉他平时怎么说就行。
 
 ## 坐标
