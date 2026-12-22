@@ -24,6 +24,14 @@
 - 上线失败，照它说的改。它说要按「Push origin」时，请用户在 GitHub Desktop 按一下，不要自己去找或输入密码、token。绝不用 `git push --force`，也不要丢掉朋友的改动。
 - 想拿掉某次改动：删文件或 `git revert`，再上线。
 
+## 有人说「我是新来的」
+
+1. 确认有 Git 和 Node.js 20 以上。缺了就告诉他去哪里下载，装好再继续。
+2. 问他想显示的名字和 GitHub 名字。用 `https://api.github.com/users/GitHub名字` 查 `id`，在这个仓库设定（不要加 `--global`）：
+   `git config user.name "GitHub名字"`、`git config user.email "id+GitHub名字@users.noreply.github.com"`。
+3. 做他的小人。`room/people/friend.js` 的 `git` 还是空的，就是给第一位朋友的占位，直接改成他的；已经有人用了就新增一个文件。`git` 填他的 GitHub 名字。
+4. 给他看预览，满意就上线，然后告诉他平时怎么说就行。
+
 ## 坐标
 
 - 房间是 10 × 10 格，设定在 `room/room.js`。`[0, 0]` 在最里面的墙角，x 往画面右下，y 往左下。1 格大约一把椅子宽，小人高约 1.5。

@@ -1,7 +1,7 @@
 // 在自己电脑上预览：npm start，改了文件会自动刷新。
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { extname, join, normalize, sep } from 'node:path';
+import { extname, join, normalize } from 'node:path';
 import { ROOT, manifest } from './scan.mjs';
 
 const PORT = Number(process.env.PORT) || 8420;
@@ -13,7 +13,7 @@ createServer(async (req, res) => {
     const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
     if (path === '/manifest.json') return send(200, 'application/json', JSON.stringify(await manifest({ local: true })));
     const rel = path === '/' ? 'site/index.html' : normalize(path).replace(/^[/\\]+/, '');
-    if (!['site', 'room'].includes(rel.split(sep)[0])) return send(404, 'text/plain', '没有这个文件');
+    if (!['site', 'room'].includes(rel.split(/[\\/]/)[0])) return send(404, 'text/plain', '没有这个文件');
     send(200, MIME[extname(rel)] ?? 'application/octet-stream', await readFile(join(ROOT, rel)));
   } catch (e) { send(e.code === 'ENOENT' ? 404 : 500, 'text/plain', e.code === 'ENOENT' ? '没有这个文件' : String(e.message)); }
 }).on('error', (e) => {
