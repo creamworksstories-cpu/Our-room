@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { Kit, hex } from '../site/kit.js';
 import { placeAll, problems, walkMap, nearestFree, route, seatsOf, cellAt } from '../site/layout.js';
 import { OPTIONS, buildPerson } from '../site/person.js';
+import { readSong } from '../site/music.js';
 import { files, load } from './scan.mjs';
 
 const MAX_POINTS = 20000;
@@ -64,6 +65,8 @@ export async function check() {
       for (const s of def.seats ?? []) if (!nums(s, 3)) throw new Error('seats 每个位置要写成 [左右, 高, 前后]');
       if (def.wall && !['left', 'right'].includes(def.wall)) throw new Error("wall 写 'left' 或 'right'");
       if (typeof def.build !== 'function') throw new Error('要有 build(k)');
+      if (def.music !== undefined && !Array.isArray(def.music)) throw new Error('music 要写成 [一首歌, ...]');
+      def.music?.forEach(readSong);
       const k = tryBuild(def);
       const n = k.count();
       total += n * (1 + (def.more?.length ?? 0));

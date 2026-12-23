@@ -5,6 +5,7 @@ import { placeAll } from './layout.js';
 import { toObject, outlineDim } from './draw.js';
 import { buildShell, buildGrid } from './shell.js';
 import { moveIn } from './life.js';
+import { playMusic } from './music.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
@@ -168,6 +169,7 @@ export async function start(manifest, base) {
       card.append(el('b', '', place.def.name));
       if (r.added) row(`${r.added.who} 加的，${ago(r.added.when)}`);
       if (r.changed && r.changed.when !== r.added?.when) row(`${r.changed.who} 改过，${ago(r.changed.when)}`);
+      if (place.def.music) row('镜头靠近就听得到音乐');
       if (!r.added && !r.changed && manifest.local) row('还没上线，只有这台电脑看得到');
       if (grid.visible) row(place.kind === 'wall' ? `${place.wall === 'left' ? '左' : '右'}墙第 ${place.rect.x0} 格，离地 ${place.rect.y0}` : place.kind === 'on' ? `放在「${views.find((v) => v.place.key === place.on)?.place.def.name}」上` : `从第 [${place.rect.x0}, ${place.rect.y0}] 格开始`);
     }
@@ -250,6 +252,24 @@ export async function start(manifest, base) {
   const openNews = (on) => { $('news').classList.toggle('open', on); $('b-news').setAttribute('aria-expanded', on); };
   $('b-news').onclick = () => openNews(!$('news').classList.contains('open'));
 
+  // ---- 音乐 ----
+  // 对着它、又拉得够近才听得到；看全部的时候是安静的
+  const near = (p) => {
+    const [x, y] = flatten(p.x, p.z + 1, p.y);
+    const far = Math.hypot(x - view.x, y - view.y, Math.min(...size) / 2 / view.zoom);
+    return Math.max(0, Math.min(1, (5.5 - far) / 3));
+  };
+  const singers = views.map((v) => v.place).filter((p) => p.def.music);
+  const music = playMusic(singers, near, () => { $('b-music').textContent = music.on() ? '关音乐' : '开音乐'; });
+  $('b-music').hidden = !singers.length;
+  $('b-music').onclick = () => {
+    if (!music.toggle() || singers.some((p) => near(p))) return;
+    $('note').textContent = `拉近${singers[0].def.name}就听得到`;
+    $('note').hidden = false;
+    setTimeout(() => { $('note').hidden = true; }, 3000);
+  };
+  for (const type of ['pointerup', 'click', 'keydown']) addEventListener(type, (e) => { if (e.target !== $('b-music')) music.wake(); });
+
   // ---- 文字 ----
   document.title = room.name;
   $('title').querySelector('h1').textContent = room.name;
@@ -278,6 +298,7 @@ export async function start(manifest, base) {
     const to = night ? 1 : 0;
     if (dark !== to) { dark += Math.sign(to - dark) * Math.min(Math.abs(to - dark), dt * 1.4); mood(); }
     life.step(dt, t);
+    music.step();
     for (const v of views) {
       v.tick(t, night);
       if (v.place.def.live && !dead.has(v)) { try { v.place.def.live(v.parts, t, night); } catch (e) { console.error(v.place.key, e); dead.add(v); } }

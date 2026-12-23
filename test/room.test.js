@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { Kit, shapes } from '../site/kit.js';
 import { placeAll, problems, walkMap, route, cellAt, nearestFree, seatsOf } from '../site/layout.js';
 import { check, tryBuild } from '../tools/check.mjs';
+import { readTune, readSong } from '../site/music.js';
 
 const room = { size: [10, 10], height: 4, door: { wall: 'left', at: 7.6 } };
 const thing = (id, def) => ({ id, def: { name: id, build() {}, ...def } });
@@ -72,6 +73,16 @@ test('每种形状的尺寸和位置都对', () => {
   k.bar('wood', [0, 0, 0], [0, 1, 0], 0.05);
   assert.equal(new Kit().box('berry', [1, 1, 1], [0, 0.5, 0]).bounds().min[1], 0.5);
   assert.throws(() => new Kit().box('nocolor', [1, 1, 1]), /没有/);
+});
+
+test('曲子的音高和拍子都对，写错会报出来', () => {
+  const { notes, beats } = readTune('A4 -:2 F#5:.5 C4');
+  assert.deepEqual(notes.map((n) => [n.beat, Math.round(n.hz * 10) / 10]), [[0, 440], [3, 740], [3.5, 261.6]]);
+  assert.equal(beats, 4.5);
+  assert.deepEqual(readSong({ beat: 0.5, tunes: ['A4 A4', 'A3:4'] }).long, 2);
+  for (const wrong of ['H4', 'A', 'A4:0', '']) assert.throws(() => readTune(wrong), /看不懂音符/);
+  assert.throws(() => readSong({ tunes: ['A4'] }), /music/);
+  assert.throws(() => readSong({ beat: 1, tunes: ['-'] }), /没有音符/);
 });
 
 test('画错的东西会报出来', () => {

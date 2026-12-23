@@ -74,6 +74,7 @@ export default {
 | `wall: 'left'` 或 `'right'` | 挂墙上。`at` 是 [沿墙第几格, 离地多高]，`size` 是 [宽, 高, 突出多少] |
 | `rug: true` | 地毯，不挡路，可以压在家具下 |
 | `more: [{ at, turn }]` | 同款再摆几个 |
+| `music: [{ beat: 0.3, tunes: ['E5 E5 E5:2', 'C4 G4 E4 G4'] }]` | 镜头靠近就听得到的音乐盒，一首接一首。`beat` 是一拍几秒，`tunes` 是旋律和伴奏；`F#4:2` 是两拍，`-` 是停一拍。只用没有版权的老歌，照抄 `christmas-tree.js` |
 | `live(parts, t, night)` | 每一帧执行。`t` 是秒，用来转动 `k.part` 做出的部分 |
 
 ### k 能画什么
