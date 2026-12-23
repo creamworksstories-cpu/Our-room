@@ -9,5 +9,5 @@ export default {
   trim: 'walnut',   // 踢脚线
   edge: '#6f5a4c',  // 墙的上缘、侧边和门框
   base: 'walnut',   // 地基侧面
-  door: { wall: 'left', at: 7.6, color: 'walnut' }, // 门宽 1.7
+  door: { wall: 'left', at: 7.6, color: 'walnut', note: '别开门' }, // 门宽 1.7。note 是贴在门上的纸条
 };

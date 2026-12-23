@@ -61,6 +61,12 @@ button[aria-pressed="true"], button[aria-expanded="true"] { background: var(--po
 .axis { font-size: 12px; font-weight: 700; background: var(--ink); color: var(--paper); border-radius: 5px; padding: 0 5px; line-height: 17px; }
 #note { position: fixed; left: 50%; top: 20px; transform: translateX(-50%); padding: 10px 18px; background: var(--ink); color: var(--paper); border-radius: 99px; font-weight: 600; white-space: nowrap; }
 
+/* 门开了以后，其他东西都收起来 */
+#title, #news, #tools, #labels { transition: opacity .5s; }
+body.hush :is(#title, #news, #tools, #labels) { opacity: 0; pointer-events: none; }
+#whisper { position: fixed; inset: 0; display: grid; place-items: center; font: 400 clamp(26px, 5vw, 46px)/1 "Songti SC", STSong, SimSun, "Noto Serif SC", serif; letter-spacing: .5em; text-indent: .5em; color: #b8b3a4; pointer-events: none; animation: whisper 1.4s both; }
+@keyframes whisper { 0% { opacity: 0; } 45% { opacity: .9; } 80% { opacity: .9; } 100% { opacity: 0; } }
+
 @media (max-width: 860px) {
   #title { left: 16px; top: max(14px, env(safe-area-inset-top)); }
   #title h1 { font-size: 30px; }

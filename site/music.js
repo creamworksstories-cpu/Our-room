@@ -43,29 +43,30 @@ export function pluck(ctx, out, hz, at) {
 export function playMusic(places, near, changed) {
   const boxes = places.map((place) => ({ place, songs: place.def.music.map(readSong), song: 0, note: 0, from: 0, loud: 0 }));
   let ctx = null;
-  let off = false;
-  try { off = localStorage.getItem('music') === 'off'; } catch { /* 不给存就每次都开着 */ }
+  let bus = null; // 所有音乐都经过这里，要安静时一起关小
+  let off = false; // 每次打开网页都是开着的
 
   const on = () => !off && ctx?.state === 'running';
-  // 浏览器要等访客按过一下，才准出声
+  // 一打开就试着播。有的浏览器要等访客碰一下网页才准出声，那就等碰的时候再叫一次
   function wake() {
     if (off || document.hidden) return;
     if (!ctx) {
       ctx = new AudioContext();
       ctx.onstatechange = changed;
-      for (const b of boxes) { b.out = ctx.createGain(); b.out.gain.value = 0; b.out.connect(ctx.destination); }
+      bus = ctx.createGain();
+      bus.connect(ctx.destination);
+      for (const b of boxes) { b.out = ctx.createGain(); b.out.gain.value = 0; b.out.connect(bus); }
     }
     if (ctx.state !== 'running') ctx.resume().catch(() => {});
   }
   // 回传按完以后是不是开着
   function toggle() {
-    off = on();
-    try { localStorage.setItem('music', off ? 'off' : 'on'); } catch { /* 同上 */ }
-    if (off) ctx.suspend(); else wake();
+    off = !off;
+    if (off) ctx?.suspend(); else wake();
     changed();
     return !off;
   }
-  document.addEventListener('visibilitychange', () => { if (document.hidden) ctx?.suspend(); else if (ctx) wake(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) ctx?.suspend(); else wake(); });
 
   function step() {
     if (!on()) return;
@@ -84,5 +85,8 @@ export function playMusic(places, near, changed) {
       }
     }
   }
-  return { on, wake, toggle, step };
+  // sound：别的声音要用同一个出口；访客关了声音就是 null
+  const sound = () => (on() ? ctx : null);
+  const hush = (quiet) => bus?.gain.setTargetAtTime(quiet ? 0 : 1, ctx.currentTime, 0.25);
+  return { wanted: () => !off, wake, toggle, step, sound, hush };
 }

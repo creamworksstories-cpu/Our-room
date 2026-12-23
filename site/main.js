@@ -6,6 +6,7 @@ import { toObject, outlineDim } from './draw.js';
 import { buildShell, buildGrid } from './shell.js';
 import { moveIn } from './life.js';
 import { playMusic } from './music.js';
+import { buildDoor, haunt } from './door.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
@@ -64,6 +65,8 @@ export async function start(manifest, base) {
   const shell = buildShell(room, new Map(patterns.map((p) => [p.id, p.def])));
   const grid = buildGrid(room);
   scene.add(shell.root, grid);
+  const door = room.door && buildDoor(room);
+  if (door) scene.add(door.view.object);
 
   // ---- 家具 ----
   const records = new Map(manifest.things.map((t) => [t.id, t]));
@@ -82,14 +85,16 @@ export async function start(manifest, base) {
       scene.add(v.object);
     } catch (e) { console.error(p.id, e); broken.push(p.id); }
   }
-  const life = moveIn(people, placeAll(things), room, matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const life = moveIn(people, placeAll(things), room, still);
   for (const p of life.folk) { p.view.object.userData.pick = { kind: 'person', person: p, view: p.view }; scene.add(p.view.object); }
-  document.fonts?.addEventListener?.('loadingdone', () => { for (const v of views) v.redraw(); });
+  document.fonts?.addEventListener?.('loadingdone', () => { for (const v of views) v.redraw(); door?.view.redraw(); });
 
   // ---- 镜头 ----
   const view = { x: 0, y: 0, zoom: 40 };
   let size = [0, 0];
   let touched = false;
+  let ghost = null; // 门后面的东西，下面才准备好
   const hy = room.height * UP[1] + 0.3;
   const bounds = { x0: -D * Q - 0.4, x1: W * Q + 0.4, y0: flatten(W, -0.6, D)[1], y1: hy };
   const fitZoom = () => {
@@ -130,12 +135,14 @@ export async function start(manifest, base) {
   function resize() {
     size = [innerWidth, innerHeight];
     renderer.setSize(...size, false);
+    ghost?.resize(...size);
     if (touched) aim(); else fit();
   }
   addEventListener('resize', resize);
   resize();
 
   // ---- 点选 ----
+  let t = 0; // 网页打开了几秒
   const ray = new THREE.Raycaster();
   const labels = $('labels');
   const card = el('div', 'card');
@@ -152,6 +159,7 @@ export async function start(manifest, base) {
   function choose(p) {
     chosen?.view?.highlight(false);
     chosen = p && !same(p, chosen) ? p : null;
+    if (chosen?.kind === 'door' && night && ghost.open(t)) chosen = null;
     card.remove();
     if (!chosen) return;
     chosen.view?.highlight(true);
@@ -160,6 +168,9 @@ export async function start(manifest, base) {
     if (chosen.kind === 'tile') {
       card.append(el('b', '', `第 [${chosen.x}, ${chosen.y}] 格`));
       row('空的，可以叫 Claude 放东西在这里');
+    } else if (chosen.kind === 'door') {
+      card.append(el('b', '', '门'));
+      row(night ? '锁住了' : '白天打不开，晚上再来看看');
     } else if (chosen.kind === 'person') {
       card.append(el('b', '', chosen.person.def.name));
       row('住在这里');
@@ -179,7 +190,7 @@ export async function start(manifest, base) {
   const fingers = new Map();
   let moved = 0;
   let pinch = 0;
-  canvas.addEventListener('pointerdown', (e) => { canvas.setPointerCapture(e.pointerId); fingers.set(e.pointerId, [e.clientX, e.clientY]); if (fingers.size === 1) moved = 0; pinch = 0; });
+  canvas.addEventListener('pointerdown', (e) => { if (ghost?.playing()) return; canvas.setPointerCapture(e.pointerId); fingers.set(e.pointerId, [e.clientX, e.clientY]); if (fingers.size === 1) moved = 0; pinch = 0; });
   canvas.addEventListener('pointermove', (e) => {
     const was = fingers.get(e.pointerId);
     if (!was) { if (e.pointerType === 'mouse') canvas.classList.toggle('point', !!hit(e.clientX, e.clientY)); return; }
@@ -211,8 +222,8 @@ export async function start(manifest, base) {
   };
   canvas.addEventListener('pointerup', lift);
   canvas.addEventListener('pointercancel', lift);
-  canvas.addEventListener('wheel', (e) => { e.preventDefault(); zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015))); }, { passive: false });
-  addEventListener('keydown', (e) => { if (e.key === 'Escape') { choose(null); openNews(false); } });
+  canvas.addEventListener('wheel', (e) => { e.preventDefault(); if (!ghost?.playing()) zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015))); }, { passive: false });
+  addEventListener('keydown', (e) => { if (e.key === 'Escape') { ghost?.stop(t); choose(null); openNews(false); } });
 
   // ---- 按钮 ----
   const hour = new Date().getHours() + new Date().getMinutes() / 60;
@@ -260,7 +271,7 @@ export async function start(manifest, base) {
     return Math.max(0, Math.min(1, (5.5 - far) / 3));
   };
   const singers = views.map((v) => v.place).filter((p) => p.def.music);
-  const music = playMusic(singers, near, () => { $('b-music').textContent = music.on() ? '关音乐' : '开音乐'; });
+  const music = playMusic(singers, near, () => { $('b-music').textContent = music.wanted() ? '关音乐' : '开音乐'; });
   $('b-music').hidden = !singers.length;
   $('b-music').onclick = () => {
     if (!music.toggle() || singers.some((p) => near(p))) return;
@@ -268,7 +279,8 @@ export async function start(manifest, base) {
     $('note').hidden = false;
     setTimeout(() => { $('note').hidden = true; }, 3000);
   };
-  for (const type of ['pointerup', 'click', 'keydown']) addEventListener(type, (e) => { if (e.target !== $('b-music')) music.wake(); });
+  for (const type of ['mousedown', 'pointerup', 'click', 'keydown']) addEventListener(type, (e) => { if (e.target !== $('b-music')) music.wake(); });
+  music.wake();
 
   // ---- 文字 ----
   document.title = room.name;
@@ -287,9 +299,38 @@ export async function start(manifest, base) {
     e.style.transform = `translate(${Math.round(left)}px, ${Math.round(bottom ? Math.max(8, y - e.offsetHeight - 10) : y)}px)`;
   };
 
+  // ---- 门 ----
+  if (door) {
+    const tap = el('div', 'say');
+    const words = $('whisper');
+    ghost = haunt(door, {
+      renderer, life, toScreen,
+      sound: music.sound,
+      zoom: () => view.zoom,
+      // 没给位置就回传现在的镜头；给了 to 就从 from 往那里靠近 k
+      camera(set, k, from, to) {
+        if (to) {
+          const [x, y] = flatten(...to);
+          const close = Math.max(from.zoom, Math.min(size[0] / 3, size[1] / 3.5));
+          Object.assign(view, { x: from.x + (x - from.x) * k, y: from.y + (y - from.y) * k, zoom: from.zoom * (close / from.zoom) ** k });
+          aim();
+        } else if (set) {
+          Object.assign(view, set);
+          touched = set.touched;
+          if (touched) aim(); else fit();
+        }
+        return { ...view, touched };
+      },
+      shut(on) { choose(null); music.hush(on); document.body.classList.toggle('hush', on); },
+      bubble(text) { if (text) { tap.textContent = text; labels.append(tap); } else tap.remove(); },
+      whisper(text) { words.hidden = !text; words.textContent = text ?? ''; },
+    }, still);
+    ghost.resize(...size);
+    ghost.tap = tap;
+  }
+
   // ---- 每一帧 ----
   let before = performance.now();
-  let t = 0;
   const dead = new Set();
   renderer.setAnimationLoop((now) => {
     const dt = Math.min(0.1, (now - before) / 1000);
@@ -303,7 +344,10 @@ export async function start(manifest, base) {
       v.tick(t, night);
       if (v.place.def.live && !dead.has(v)) { try { v.place.def.live(v.parts, t, night); } catch (e) { console.error(v.place.key, e); dead.add(v); } }
     }
+    door?.view.tick(t, night);
+    ghost?.step(dt, t, night);
     renderer.render(scene, camera);
+    ghost?.draw();
     for (const p of life.folk) {
       const [x, y] = toScreen(p.x, p.h, p.y);
       put(p.tag, x, y + 6);
@@ -311,9 +355,10 @@ export async function start(manifest, base) {
       if (p.line) { if (p.say.textContent !== p.line) p.say.textContent = p.line; const [a, b] = toScreen(p.x, p.h + 1.62, p.y); put(p.say, a, b, true); }
     }
     if (chosen) {
-      const at = chosen.kind === 'tile' ? [chosen.x + 0.5, 0, chosen.y + 0.5] : chosen.kind === 'person' ? [chosen.person.x, chosen.person.h + 1.62, chosen.person.y] : [chosen.place.x, views.find((v) => v === chosen.view).top, chosen.place.y];
+      const at = chosen.kind === 'tile' ? [chosen.x + 0.5, 0, chosen.y + 0.5] : chosen.kind === 'door' ? door.spot(2.6) : chosen.kind === 'person' ? [chosen.person.x, chosen.person.h + 1.62, chosen.person.y] : [chosen.place.x, views.find((v) => v === chosen.view).top, chosen.place.y];
       put(card, ...toScreen(...at), true);
     }
+    if (ghost?.tap.isConnected) put(ghost.tap, ...toScreen(...door.spot(2.6)), true);
     if (grid.visible) for (const [e, x, y] of axis) { const [a, b] = toScreen(x, 0, y); put(e, a, b - 8); }
   });
 

@@ -1,4 +1,4 @@
-// 房间的壳：地板、两面墙、门、地基。
+// 房间的壳：地板、两面墙、地基。门在 door.js。
 import * as THREE from 'three';
 import { Kit } from './kit.js';
 import { toObject, painterlyToon } from './draw.js';
@@ -77,18 +77,6 @@ export function buildShell(room, patterns) {
   shell.object.traverse((o) => { o.castShadow = false; o.raycast = () => {}; });
   root.add(shell.object);
 
-  if (room.door) {
-    const d = new Kit();
-    d.box(edge, [1.7, 2.58, 0.1], [0, 0, 0.04], { round: 0.04 });
-    d.box(room.door.color, [1.44, 2.42, 0.1], [0, 0, 0.07], { round: 0.03 });
-    for (const y of [0.22, 1.28]) d.box(room.door.color, [1.06, 0.88, 0.05], [0, y, 0.12], { round: 0.03 });
-    d.ball('gold', [0.13, 0.13, 0.13], [0.55, 1.02, 0.17]);
-    const door = toObject(d);
-    const mid = room.door.at + 0.85;
-    if (room.door.wall === 'left') { door.object.position.set(0, 0, mid); door.object.rotation.y = Math.PI / 2; } else door.object.position.set(mid, 0, 0);
-    door.object.traverse((o) => { o.raycast = () => {}; });
-    root.add(door.object);
-  }
   return { root, floor };
 }
 

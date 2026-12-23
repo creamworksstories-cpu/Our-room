@@ -78,9 +78,37 @@ export function moveIn(people, placed, room, still) {
     if (!p.path.length) p.want = toward(p, q);
   }
 
+  // 全部停下来，一起转头看着某个地方
+  let stare = null;
+  function hold([x, y]) {
+    stare = { x, y };
+    for (const p of folk) Object.assign(p, { act: p.act === 'sit' ? 'sit' : 'idle', path: [], goal: null, hit: 0, line: null });
+  }
+  // 离那个地方太近的人，挪到 far 以外
+  function aside(far) {
+    for (const p of folk) {
+      if (p.act === 'sit' || Math.hypot(p.x - stare.x, p.y - stare.y) > far) continue;
+      const away = (c) => { const [x, y] = cellPos(map, c); return Math.hypot(x - stare.x, y - stare.y) > far ? Math.hypot(x - p.x, y - p.y) : Infinity; };
+      const to = free.filter((c) => !folk.some((q) => q !== p && cellAt(map, q.x, q.y) === c)).sort((a, b) => away(a) - away(b))[0];
+      if (to !== undefined && away(to) < Infinity) [p.x, p.y] = cellPos(map, to);
+    }
+  }
+  function release(t, line) {
+    stare = null;
+    for (const p of folk) {
+      Object.assign(p, { until: t + 1.6, sneakAt: Math.max(p.sneakAt, t + 8) });
+      if (!line) continue;
+      if (p.act !== 'sit') p.act = 'ouch';
+      say(p, line, t);
+    }
+  }
+
   function step(dt, t) {
     for (const p of folk) {
-      if (p.act === 'walk') {
+      if (stare) {
+        if (p.act !== 'sit') p.want = toward(p, stare);
+        p.sayAt = Math.max(p.sayAt, t + 3);
+      } else if (p.act === 'walk') {
         move(p, SPEED * dt);
         if (!p.path.length) {
           if (p.goal) {
@@ -111,6 +139,6 @@ export function moveIn(people, placed, room, still) {
       pose(p.view.parts, p.act, t, p.seed);
     }
   }
-  return { folk, step };
+  return { folk, step, hold, aside, release };
 }
 
