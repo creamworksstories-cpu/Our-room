@@ -58,10 +58,11 @@ export function buildShell(room, patterns) {
   }
 
   const T = 0.26;
+  const edge = room.edge ?? 'white';
   const k = new Kit();
   k.box(room.base, [W + T, 0.5, D + T], [(W - T) / 2, -0.505, (D - T) / 2], { round: 0.05, shade: 0.3 });
-  k.box('white', [T, H + 0.07, D + T], [-T / 2, 0, (D - T) / 2], { round: 0.03, shade: 0.05 });
-  k.box('white', [W + T, H + 0.07, T], [(W - T) / 2, 0, -T / 2], { round: 0.03, shade: 0.05 });
+  k.box(edge, [T, H + 0.07, D + T], [-T / 2, 0, (D - T) / 2], { round: 0.03, shade: 0.05 });
+  k.box(edge, [W + T, H + 0.07, T], [(W - T) / 2, 0, -T / 2], { round: 0.03, shade: 0.05 });
   const doorAt = room.door ? [room.door.at, room.door.at + 1.7] : null;
   const skirt = (from, to, side) => {
     if (to - from < 0.05) return;
@@ -78,7 +79,7 @@ export function buildShell(room, patterns) {
 
   if (room.door) {
     const d = new Kit();
-    d.box('white', [1.7, 2.58, 0.1], [0, 0, 0.04], { round: 0.04 });
+    d.box(edge, [1.7, 2.58, 0.1], [0, 0, 0.04], { round: 0.04 });
     d.box(room.door.color, [1.44, 2.42, 0.1], [0, 0, 0.07], { round: 0.03 });
     for (const y of [0.22, 1.28]) d.box(room.door.color, [1.06, 0.88, 0.05], [0, y, 0.12], { round: 0.03 });
     d.ball('gold', [0.13, 0.13, 0.13], [0.55, 1.02, 0.17]);

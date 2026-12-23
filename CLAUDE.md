@@ -49,7 +49,7 @@
 
 ## 写一样东西
 
-文件名用小写英文和 `-`。可以照抄的例子：`sofa.js` 能坐、`stool.js` 同款多张、`bubble-tea.js` 放桌上、`orange-cat.js` 会动、`floor-lamp.js` 会亮、`clock.js` 挂墙上加画布、`pink-rug.js` 地毯。
+文件名用小写英文和 `-`。可以照抄的例子：`sofa.js` 能坐、`dining-chair.js` 同款多张、`bubble-tea.js` 放桌上、`orange-cat.js` 会动、`table-lamp.js` 会亮、`clock.js` 挂墙上加画布、`diamond-rug.js` 地毯。
 
 ```js
 export default {

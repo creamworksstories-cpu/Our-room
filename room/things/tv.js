@@ -87,17 +87,38 @@ function snow(c, w, h, t) {
 }
 
 export default {
-  name: '电视柜',
-  at: [0.1, 2.1],
+  name: '壁炉电视柜',
+  at: [0.1, 1.95],
   turn: 1,
-  size: [2, 0.8, 1.6],
+  size: [2.9, 0.8, 1.6],
   build(k) {
-    k.box('wood', [1.86, 0.46, 0.66], [0, 0.1, -0.03], { round: 0.05 });
-    for (const x of [-0.6, 0, 0.6]) {
-      k.box('lightwood', [0.54, 0.32, 0.05], [x, 0.17, 0.3], { round: 0.03 });
-      k.ball('gold', [0.07, 0.07, 0.07], [x + 0.17, 0.3, 0.32]);
-    }
-    for (const x of [-0.8, 0.8]) k.box('darkwood', [0.1, 0.12, 0.5], [x, 0, -0.03]);
+    // 长石柜，中间挖空烧火
+    k.box('stone', [2.8, 0.15, 0.7], [0, 0.42, -0.03], { round: 0.03 });
+    k.box('stone', [2.8, 0.12, 0.7], [0, 0, -0.03], { round: 0.03 });
+    for (const x of [-1.15, 1.15]) k.box('stone', [0.5, 0.36, 0.66], [x, 0.09, -0.04], { round: 0.02 });
+    k.box('#2b1c18', [1.84, 0.34, 0.1], [0, 0.1, -0.2], { line: false });
+    k.picture({
+      size: [1.8, 0.3],
+      at: [0, 0.12, 0.1],
+      glow: true,
+      every: 0.1,
+      draw(c, w, h, t) {
+        c.clearRect(0, 0, w, h);
+        for (const [color, tall, wide] of [['#e8641f', 1, 13], ['#ffae35', 0.72, 9], ['#fff0b0', 0.4, 5]]) {
+          c.fillStyle = color;
+          for (let i = 0; i < 11; i++) {
+            const x = 14 + i * 15.2;
+            const top = h - h * tall * (0.62 + 0.34 * Math.sin(t * (3 + (i % 3)) + i * 1.9));
+            c.beginPath();
+            c.moveTo(x - wide, h);
+            c.quadraticCurveTo(x - wide * 0.7, (h + top) / 2, x + Math.sin(t * 4 + i) * 3, top);
+            c.quadraticCurveTo(x + wide * 0.7, (h + top) / 2, x + wide, h);
+            c.fill();
+          }
+        }
+      },
+    });
+    k.light({ at: [0, 0.35, 0.6], color: '#ff9a45', reach: 3.2 });
     k.box('ink', [0.5, 0.04, 0.3], [0, 0.56, -0.05]);
     k.box('ink', [0.12, 0.1, 0.08], [0, 0.58, -0.08]);
     k.box('ink', [1.56, 0.9, 0.1], [0, 0.66, -0.06], { round: 0.04 });

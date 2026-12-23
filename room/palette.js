@@ -6,6 +6,8 @@ export default {
   jade: '#2f9c90', sky: '#5fb4e6', indigo: '#5669cf', grape: '#9868cc', pink: '#f39bbd',
   // 木头和布
   wood: '#c78a57', darkwood: '#8a5638', lightwood: '#e8bd86', cream: '#f8edd8', sand: '#e6cfa6',
+  // 暖暗色：石头、亚麻、胡桃木、古铜、橄榄绿
+  stone: '#c0ad99', linen: '#d3b996', walnut: '#5b3a29', bronze: '#a06f48', olive: '#756b3c',
   // 植物
   leaf: '#4f9e4b', darkleaf: '#2f7550', soil: '#5b3d31', clay: '#cf7148',
   // 黑白灰
