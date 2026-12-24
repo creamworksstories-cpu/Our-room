@@ -106,3 +106,13 @@ test('排行榜：没接数据库就记在自己的设备里，每周一重新�
   assert.equal((await s.top('dodge', 'all')).rows[0].s, 30);
   assert.equal(cleanName('  一二三四五六七八九 '), '一二三四五六七八');
 });
+
+test('排行榜：选了自己的小人就不用写名字，换手机也算同一个人；访客才用昵称', async () => {
+  const server = fake();
+  const open = () => createScores({ url: 'https://x.test', store: memory(), fetch: server.fetch });
+  const [phone, computer, guest] = [open(), open(), open()];
+  await phone.submit('dodge', { s: 40, d: 20 }, { name: '', face: 'owner' });
+  await computer.submit('dodge', { s: 70, d: 30 }, { name: '随便', face: 'owner' });
+  await guest.submit('dodge', { s: 50, d: 20 }, { name: '路人', face: 'none' });
+  assert.deepEqual((await phone.top('dodge')).rows.map((r) => [r.n, r.s]), [['Liren', 70], ['路人', 50]]);
+});

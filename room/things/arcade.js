@@ -1,4 +1,4 @@
-import { champion } from '../../site/scores.js';
+import { champion, nameOf } from '../../site/scores.js';
 
 const BODY = '#5669cf';
 const text = (c, n) => { c.font = `900 ${n}px "PingFang SC", "Microsoft YaHei", sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; };
@@ -9,8 +9,9 @@ function screen(c, w, h, t) {
   c.fillRect(0, 0, w, h);
   if (t % 9 > 4.5) {
     const { row } = champion;
+    const name = row && nameOf(row);
     c.fillStyle = '#ffd23e'; text(c, 12); c.fillText('第一名', w / 2, 14);
-    c.fillStyle = '#fffdf7'; text(c, row ? Math.min(17, (w - 8) / [...row.n].length) : 14); c.fillText(row ? row.n || '？？？' : '等你来', w / 2, 36);
+    c.fillStyle = '#fffdf7'; text(c, row ? Math.min(17, (w - 8) / [...name].length) : 14); c.fillText(row ? name || '？？？' : '等你来', w / 2, 36);
     c.fillStyle = '#9dff57'; text(c, 15); c.fillText(row ? `${row.s} 分` : '挑战！', w / 2, 57);
     return;
   }

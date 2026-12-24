@@ -12,6 +12,7 @@ import { buildEscape } from './escape.js';
 import { buildLurker } from './lurker.js';
 import { buildSnow } from './snow.js';
 import { buildArcade } from './arcade.js';
+import { nameOf } from './scores.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
@@ -556,7 +557,7 @@ export async function start(manifest, base) {
     // 第一名换人了，客厅里的人一起欢呼
     crowned(row, changed) {
       for (const v of upstairs.views) if (v.place.def.play) v.redraw();
-      if (changed) upstairs.life.cheer(`${row.n} 是第一名！`, t);
+      if (changed) upstairs.life.cheer(`${nameOf(row)} 是第一名！`, t);
     },
   });
 

@@ -7,6 +7,10 @@ const WEEK = 168 * HOUR;
 const MONDAY = 4 * 24 * HOUR - 8 * HOUR; // 每周一凌晨（马来西亚、新加坡、台湾时间）重新算
 export const weekOf = (t) => Math.floor((t - MONDAY) / WEEK);
 export const FACES = ['aguang', 'friend', 'owner', 'none'];
+// 选了自己的小人就用小人的名字，不用再填；none 是访客，才要自己写昵称
+export const NAMES = { aguang: '阿桄', friend: 'Yuki', owner: 'Liren' };
+export const whoIs = (r) => (NAMES[r.f] ? r.f : r.p); // 住在这里的人换手机玩也算同一个
+export const nameOf = (r) => NAMES[r.f] ?? r.n;
 export const cleanName = (s) => [...String(s ?? '').replace(/[\s\p{C}]+/gu, ' ').trim()].slice(0, 8).join('');
 
 // 一人只留最高的一笔；同分先打到的在前面
@@ -14,8 +18,8 @@ export function rank(rows, size = 10) {
   const best = new Map();
   for (const r of rows) {
     if (!r || typeof r.n !== 'string' || !Number.isInteger(r.s) || !r.p) continue;
-    const old = best.get(r.p);
-    if (!old || r.s > old.s || (r.s === old.s && r.t < old.t)) best.set(r.p, r);
+    const old = best.get(whoIs(r));
+    if (!old || r.s > old.s || (r.s === old.s && r.t < old.t)) best.set(whoIs(r), r);
   }
   return [...best.values()].sort((a, b) => b.s - a.s || a.t - b.t).slice(0, size);
 }
@@ -52,10 +56,12 @@ export function createScores({ url = SCORES_URL, store, fetch: get, now = Date.n
     best: (game) => mine.best[`${game}/all`]?.s ?? 0,
     // 打完一局：s 分数，d 秒数。回传有没有传上去
     async submit(game, { s, d }, { name, face }) {
-      Object.assign(mine, { name: cleanName(name), face: FACES.includes(face) ? face : 'none' });
+      mine.face = FACES.includes(face) ? face : 'none';
+      if (mine.face === 'none') mine.name = cleanName(name);
+      const n = NAMES[mine.face] ?? mine.name;
       const t = now();
       for (const where of places(game, t)) {
-        if (s > (mine.best[where]?.s ?? 0)) mine.best[where] = { s, d: Math.round(d), n: mine.name, f: mine.face, t };
+        if (s > (mine.best[where]?.s ?? 0)) mine.best[where] = { s, d: Math.round(d), n, f: mine.face, t };
       }
       for (const where of Object.keys(mine.best)) if (/\/w\d+$/.test(where) && where !== places(game, t)[1] && where.startsWith(`${game}/`)) delete mine.best[where]; // 上周的不用留
       save();

@@ -2,7 +2,7 @@
 // 阿桄和 Liren 直接用房间里的小人，他们换了造型，游戏里也会跟着换。
 import * as THREE from 'three';
 import { newGame, step, warning, titleOf, LANES, LIVES } from './dodge.js';
-import { createScores, champion, FACES } from './scores.js';
+import { createScores, champion, FACES, NAMES, whoIs, nameOf } from './scores.js';
 import { buildPerson, pose } from './person.js';
 import { toObject } from './draw.js';
 import { inRoom } from './layout.js';
@@ -12,7 +12,7 @@ const [LEFT, FLOOR] = [30, 372]; // 培养舱左边、地板的高度
 const LANE = (W - LEFT * 2) / LANES;
 const SOOT = [1, 0.55, 0.24, 0.05];
 const TAUNTS = ['电你哦', '往哪里跑', '拉闸咯～', '再来一次！', '站好别动', '这次更大力', '钥匙在我这里'];
-const LABEL = { aguang: '阿桄', friend: 'Yuki', owner: 'Liren', none: '访客' };
+const LABEL = { ...NAMES, none: '访客' };
 const COLOR = { aguang: '#8b8fb8', friend: '#f39bbd', owner: '#41614f', none: '#c0ad99' };
 const FONT = '"PingFang SC", "Microsoft YaHei", sans-serif';
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
@@ -152,10 +152,11 @@ export function buildArcade(stage) {
       const { rows, live, offline } = await scores.top(GAME, asked);
       if (asked !== which) return;
       list.replaceChildren(...rows.map((r, i) => {
-        const li = el('li', r.p === scores.me().id ? 'me' : '');
+        const me = scores.me();
+        const li = el('li', whoIs(r) === whoIs({ f: me.face, p: me.id }) ? 'me' : '');
         const face = el('i', '', (LABEL[r.f] ?? LABEL.none)[0]);
         face.style.background = COLOR[r.f] ?? COLOR.none;
-        li.append(el('b', '', `${i + 1}`), face, el('span', '', r.n || '还没取名'), el('em', '', `${r.s}`));
+        li.append(el('b', '', `${i + 1}`), face, el('span', '', nameOf(r) || '还没取名'), el('em', '', `${r.s}`));
         return li;
       }));
       if (!rows.length) list.append(el('li', 'empty', asked === 'week' ? '这星期还没有人上榜' : '还没有人上榜'));
@@ -197,22 +198,26 @@ export function buildArcade(stage) {
     name.setAttribute('aria-label', '你的昵称');
     let face = me.face;
     const faces = el('div', 'faces');
+    const tip = el('p', 'hint', '大家都看得到，不要用真名');
+    // 只有访客要写昵称
+    const ask = () => { const guest = face === 'none'; name.hidden = tip.hidden = !guest; name.required = guest; };
     for (const f of FACES) {
       const b = el('button', '', LABEL[f]);
       b.type = 'button';
       b.style.setProperty('--c', COLOR[f]);
       b.setAttribute('aria-pressed', f === face);
-      b.onclick = () => { face = f; for (const x of faces.children) x.setAttribute('aria-pressed', x === b); };
+      b.onclick = () => { face = f; for (const x of faces.children) x.setAttribute('aria-pressed', x === b); ask(); if (f === 'none') name.focus(); };
       faces.append(b);
     }
     const send = el('button', 'go', '上榜');
     const again = el('button', 'again', '再玩一次');
     again.type = 'button';
     again.onclick = begin;
-    form.append(name, faces, el('p', 'hint', '大家都看得到，不要用真名'), send, again);
+    ask();
+    form.append(el('p', 'how small', '你是谁？'), faces, name, tip, send, again);
     form.onsubmit = async (e) => {
       e.preventDefault();
-      if (!name.value.trim()) { name.focus(); return; }
+      if (face === 'none' && !name.value.trim()) { name.focus(); return; }
       send.disabled = true;
       send.textContent = '上榜中…';
       const ok = await scores.submit(GAME, { s: score, d: t }, { name: name.value, face });
@@ -430,7 +435,7 @@ export function buildArcade(stage) {
     if (offline) return;
     const was = champion.row;
     champion.row = rows[0] ?? null;
-    stage.crowned(champion.row, crown.seen && champion.row && was?.p !== champion.row.p);
+    stage.crowned(champion.row, crown.seen && champion.row && (!was || whoIs(was) !== whoIs(champion.row)));
     crown.seen = true;
   }
   crown();
