@@ -176,9 +176,9 @@ export function jobsOf(placed) {
 export function cageOf(placed, who) {
   const p = placed.find((q) => !q.lost && q.def.cage?.who === who);
   if (!p) return null;
-  const { at = [0, 0, 0], face = 0, says, ouch, zap, zapped } = p.def.cage;
+  const { at = [0, 0, 0], face = 0 } = p.def.cage;
   const [ox, oy] = rotate(at[0], at[2], p.turn);
-  return { key: p.key, x: p.x + ox, y: p.y + oy, h: p.z + at[1], face: p.turn * DEG90 + (face * Math.PI) / 180, says, ouch, zap, zapped };
+  return { ...p.def.cage, key: p.key, x: p.x + ox, y: p.y + oy, h: p.z + at[1], face: p.turn * DEG90 + (face * Math.PI) / 180 };
 }
 
 // 每隔 every 秒电一次，一次 1.2 秒。没在电就是 null；bones 是看得到骨头的瞬间
@@ -186,6 +186,24 @@ export function cageOf(placed, who) {
 export function shock(t, every) {
   const s = (t % every) - (every - 1.2);
   return s < 0 ? null : { s, bones: (s > 0.2 && s < 0.48) || (s > 0.72 && s < 1) };
+}
+
+// 从开始电到现在过了 since 秒：正在电吗、烧黑了几下（会慢慢加）、是不是已经烧焦
+// burns：电几次烧焦，没写就永远不会黑
+export function fry(since, every, burns) {
+  if (since < 0) return { zap: null, burn: 0, done: false };
+  const n = Math.floor(since / every);
+  if (n >= burns) return { zap: null, burn: burns, done: true };
+  const zap = shock(since, every);
+  return { zap, burn: burns ? n + (zap ? zap.s / 1.2 : 0) : 0, done: false };
+}
+
+// 写了 resets 的按钮：按了会把那样东西里的人复原。回传按的人要站在哪里
+export function resetOf(placed, key) {
+  const p = placed.find((q) => !q.lost && q.def.resets === key);
+  if (!p) return null;
+  const [ox, oy] = rotate(...(p.def.stand ?? [0, 1]), p.turn);
+  return { key: p.key, x: p.x + ox, y: p.y + oy, face: Math.atan2(-ox, -oy), call: p.def.call };
 }
 
 // 所有能坐的位置

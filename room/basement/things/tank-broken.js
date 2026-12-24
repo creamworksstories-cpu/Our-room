@@ -1,7 +1,4 @@
-import { shock } from '../../../site/layout.js';
 import { tank, bubbles } from '../tank.js';
-
-const EVERY = 5; // 几秒电一次
 
 // 三号（史莱姆）跑掉以后，舱被 Liren 用胶带补好，换了新住客。
 // 想放人出来：把 cage 那一段拿掉，或把 who 换成别人的文件名。
@@ -15,8 +12,11 @@ export default {
     at: [0.02, 0.36, 0.02],
     face: 45,
     says: ['放我出去！', '这是我的实验室啊！', 'Liren 你给我记住', '咕噜咕噜……', '一号二号，快救我', '我的毒药还我'],
-    zap: EVERY,
+    zap: 5,     // 几秒电一次
+    burns: 3,   // 电几次烧焦。烧焦后要按 reset-button.js 才会复原
     zapped: ['滋滋滋滋滋！！', '啊啊啊啊啊！', '电、电、电到了！', '我错了我错了！'],
+    charred: ['咳、咳……', '我……熟了吗？', '好香……等等，是我'],
+    revived: ['呼……活过来了', '等等，不要再来！', '谢谢……咦，又要电？'],
     ouch: ['别敲了！！', '哇啊啊啊！', '不要摇！我会晕！'],
   },
   build(k) {
@@ -58,14 +58,23 @@ export default {
     b.bar('white', [0, 0.28, 0], [0, 0.82, 0], 0.03, { glow: true });
     for (const [y, r] of [[0.66, 0.17], [0.56, 0.16], [0.46, 0.13]]) b.ring('white', [r, 0.024], [0, y, 0], { glow: true });
     b.ball('white', [0.28, 0.1, 0.16], [0, 0.27, 0], { glow: true });
+    // 烧焦以后，从盖子边冒出来的烟
+    for (let i = 0; i < 4; i++) k.part(`smoke${i}`, [0, 2.4, 0]).ball(i % 2 ? 'slate' : 'grey', [0.3, 0.27, 0.3], [0, -0.13, 0], { glass: true });
     k.light({ at: [0.45, 1.3, 0.95], color: '#7fd8ff', reach: 2.8 });
   },
   // 被敲到，泡泡会冒得很急；每隔几秒电一次
-  live(parts, t, night, since) {
+  live(parts, t, night, since, inside) {
     bubbles(parts, t, since < 3 ? 2.4 : 1);
-    const now = shock(t, EVERY);
+    const now = inside?.zap;
     for (let i = 0; i < 3; i++) parts[`bolt${i}`].visible = !!now && Math.floor(now.s * 7) % 3 === i;
     parts.bones.visible = !!now?.bones;
+    for (let i = 0; i < 4; i++) {
+      const k = (t * 0.32 + i / 4) % 1;
+      const s = parts[`smoke${i}`];
+      s.visible = !!inside?.done;
+      s.position.set(0.3 * Math.cos(i * 2.1) + Math.sin(t + i) * 0.05, 2.4 + k * 0.75, 0.3 * Math.sin(i * 2.1));
+      s.scale.setScalar(0.35 + Math.sin(k * Math.PI) * 0.75);
+    }
     parts.bones.rotation.y = Math.PI / 4;
     parts.bones.position.x = 0.02 + (now ? Math.sin(t * 61) * 0.015 : 0);
   },

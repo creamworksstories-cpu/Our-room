@@ -84,7 +84,8 @@ export default {
 | `music: [{ beat: 0.3, tunes: ['E5 E5 E5:2', 'C4 G4 E4 G4'] }]` | 镜头靠近就听得到的音乐盒，一首接一首。`beat` 是一拍几秒，`tunes` 是旋律和伴奏；`F#4:2` 是两拍，`-` 是停一拍。只用没有版权的老歌，照抄 `christmas-tree.js` |
 | `work: [[左右, 前后]]` | 小人会走到这个位置，面向它忙一阵子再大笑，等于点了它一下。位置要在 `size` 外面，照抄 `workbench.js` |
 | `stairs: true` | 点它就上楼或下楼 |
-| `cage: { who: 'aguang', at: [左右, 高, 前后], face: 45, says: [...], ouch: [...] }` | 把 `who`（小人的文件名）关在里面，他会拍玻璃喊话，走不出来；被点到时喊 `ouch`。加 `zap: 5, zapped: [...]` 就每 5 秒被电一次，喊 `zapped`。只在这样东西所在的那一层有效，拿掉就放人。照抄 `tank-broken.js` |
+| `cage: { who: 'aguang', at: [左右, 高, 前后], face: 45, says: [...], ouch: [...] }` | 把 `who`（小人的文件名）关在里面，他会拍玻璃喊话，走不出来；被点到时喊 `ouch`。加 `zap: 5, zapped: [...]` 就每 5 秒被电一次，喊 `zapped`；再加 `burns: 3, charred: [...], revived: [...]` 就越电越黑，第 3 次烧焦，等人复原。只在这样东西所在的那一层有效，拿掉就放人。照抄 `tank-broken.js` |
+| `resets: 'tank-broken', stand: [0, 0.8], call: '我来救你了～'` | 复原按钮：有人烧焦了，附近的小人会喊 `call`、走到 `stand` 去按。访客点它也有效。照抄 `reset-button.js` |
 | `live(parts, t, night, since)` | 每一帧执行。`t` 是秒，用来转动 `k.part` 做出的部分。`since` 是上次被点到（或小人用了它）以后过了几秒，没点过是 `Infinity`，用来做「一点就有反应」 |
 
 ### k 能画什么

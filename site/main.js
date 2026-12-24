@@ -433,7 +433,7 @@ export async function start(manifest, base) {
     music.step();
     for (const v of views) {
       v.tick(t, night);
-      if (v.place.def.live && !dead.has(v)) { try { v.place.def.live(v.parts, t, night, t - v.poked, v.place.def.trap ? trap.since() : undefined); } catch (e) { console.error(v.place.key, e); dead.add(v); } }
+      if (v.place.def.live && !dead.has(v)) { try { v.place.def.live(v.parts, t, night, t - v.poked, v.place.def.trap ? trap.since() : life.inside(v.place.key)); } catch (e) { console.error(v.place.key, e); dead.add(v); } }
     }
     if (here === upstairs) {
       door?.view.tick(t, night);

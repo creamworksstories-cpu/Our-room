@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Kit, shapes } from '../site/kit.js';
-import { placeAll, problems, walkMap, route, cellAt, nearestFree, seatsOf, jobsOf, cageOf, shock } from '../site/layout.js';
+import { placeAll, problems, walkMap, route, cellAt, nearestFree, seatsOf, jobsOf, cageOf, resetOf, shock, fry } from '../site/layout.js';
 import { check, tryBuild } from '../tools/check.mjs';
 import { readTune, readSong } from '../site/music.js';
 
@@ -91,6 +91,27 @@ test('每 5 秒电一次，一次 1.2 秒，骨头一次只闪两下', () => {
   let flashes = 0;
   for (let t = 0, was = false; t < 5; t += 0.01) { const now = !!at(t)?.bones; if (now && !was) flashes++; was = now; }
   assert.equal(flashes, 2);
+});
+
+test('越电越黑，第三次烧焦就停住，等人复原', () => {
+  const at = (t) => fry(t, 5, 3);
+  assert.deepEqual(at(-0.5), { zap: null, burn: 0, done: false });
+  assert.equal(at(2).burn, 0);
+  assert.equal(at(6).burn, 1);
+  assert.equal(at(11).burn, 2);
+  let last = 0;
+  for (let t = 0; t < 16; t += 0.05) { assert.ok(at(t).burn >= last - 1e-9 && at(t).burn <= 3); last = at(t).burn; }
+  assert.ok(!at(14.9).done && at(15).done && at(500).done && !at(500).zap);
+  const never = fry(123, 5);
+  assert.deepEqual([never.burn, never.done], [0, false]);
+});
+
+test('复原按钮知道是谁的，也知道按的人站哪里', () => {
+  const placed = placeAll([thing('tank', { at: [4, 0], size: [1, 1, 2], cage: { who: 'ming' } }), thing('btn', { at: [6, 1], size: [1, 1, 1], resets: 'tank', stand: [0, 1], call: '来了' })]);
+  const b = resetOf(placed, 'tank');
+  assert.deepEqual([b.key, b.x, b.y, b.call], ['btn', 6.5, 2.5, '来了']);
+  assert.ok(Math.abs(Math.abs(b.face) - Math.PI) < 1e-9); // 面向按钮
+  assert.equal(resetOf(placed, 'other'), null);
 });
 
 test('每种形状的尺寸和位置都对', () => {

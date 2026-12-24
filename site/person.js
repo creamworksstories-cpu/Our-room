@@ -212,7 +212,7 @@ function hat(k, L) {
   }
 }
 
-// 每一帧摆姿势。act: idle 站着、walk 走路、sit 坐着、wave 招手、work 低头忙、laugh 举手狂笑、sneak 偷偷跟着、stab 戳人、ouch 被戳到跳起来、raise 双手举牌、bow 举着牌鞠躬、caged 被关着拍玻璃、panic 被关着又受惊、zap 被电
+// 每一帧摆姿势。act: idle 站着、walk 走路、sit 坐着、wave 招手、work 低头忙、laugh 举手狂笑、sneak 偷偷跟着、stab 戳人、ouch 被戳到跳起来、raise 双手举牌、bow 举着牌鞠躬、caged 被关着拍玻璃、panic 被关着又受惊、zap 被电、charred 烧焦了呆住
 export function pose(p, act, t, seed = 0) {
   const s = t + seed * 7.3;
   const ease = (o, k, v, r = 0.25) => { o.rotation[k] += (v - o.rotation[k]) * r; };
@@ -229,6 +229,7 @@ export function pose(p, act, t, seed = 0) {
   const panic = act === 'panic';
   const zap = act === 'zap';
   const caged = panic || act === 'caged';
+  const charred = act === 'charred';
   const shiver = zap ? Math.sin(s * 61) : 0;
   const beat = (side) => -1.5 + Math.max(0, Math.sin(s * (panic ? 19 : 6.5) + side)) * 0.55; // 两手轮流拍
   p.body.position.y = ouch ? Math.abs(Math.sin(s * 9)) * 0.28 : laugh ? Math.abs(Math.sin(s * 10)) * 0.05 : walk ? Math.abs(Math.cos(s * 9)) * 0.045 : caged ? 0.05 + Math.sin(s * (panic ? 9 : 1.4)) * 0.045 : Math.sin(s * 2) * 0.006;
@@ -250,7 +251,7 @@ export function pose(p, act, t, seed = 0) {
     if (p.held) p.held.visible = !hail;
   }
   ease(p.body, 'z', zap ? shiver * 0.05 : caged ? Math.sin(s * (panic ? 13 : 0.9)) * 0.07 : 0);
-  ease(p.head, 'x', laugh ? -0.22 : 0);
+  ease(p.head, 'x', charred ? 0.24 : laugh ? -0.22 : 0);
   if (!hail) ease(p.legL, 'x', zap ? 0.35 + shiver * 0.2 : caged ? Math.sin(s * (panic ? 14 : 2.6)) * 0.4 : sit ? -1.45 : walk ? swing * 0.75 : sneak ? swing * 0.45 : 0);
   if (!hail) ease(p.legR, 'x', zap ? -0.35 + shiver * 0.2 : caged ? -Math.sin(s * (panic ? 14 : 2.6)) * 0.4 : sit ? -1.45 : walk ? -swing * 0.75 : sneak ? -swing * 0.45 : 0);
   ease(p.armL, 'x', zap ? 0 : caged ? beat(0) : walk ? -swing * 0.7 : sit ? -0.5 : work ? -1.2 + swing * 0.3 : 0);

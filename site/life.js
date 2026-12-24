@@ -1,5 +1,5 @@
 // 小人自己过日子：走一走、坐一坐、做做事、偶尔说句话。
-import { walkMap, nearestFree, cellAt, cellPos, route, seatsOf, jobsOf, cageOf, shock } from './layout.js';
+import { walkMap, nearestFree, cellAt, cellPos, route, seatsOf, jobsOf, cageOf, resetOf, fry } from './layout.js';
 import { buildPerson, pose } from './person.js';
 import { toObject } from './draw.js';
 
@@ -7,6 +7,7 @@ const rand = (a, b) => a + Math.random() * (b - a);
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
 const SPEED = 1.35;
 const BACK = 1.2; // 恶作剧时站在对方背后多远
+const SOOT = [1, 0.55, 0.24, 0.035]; // 没烧到 → 烧焦，颜色剩下几成
 const FRONT = 1.5; // 举牌鞠躬时站在对方面前多远
 
 // use(哪样东西)：有小人用了它
@@ -28,6 +29,11 @@ export function moveIn(people, placed, room, still, use) {
     if (p.cage) {
       Object.assign(p, { x: p.cage.x, y: p.cage.y, h: p.cage.h, face: p.cage.face, want: p.cage.face, act: 'caged', def: { ...p.def, says: p.cage.says ?? p.def.says } });
       if (p.view.parts.held) p.view.parts.held.visible = false;
+      Object.assign(p, { from: 0, fry: fry(0, 1), soot: 0, button: resetOf(placed, p.cage.key), skin: [] });
+      // 会被烧黑的部分用自己的颜料，不影响别人。眼睛留着，黑漆漆的脸上才看得到他在眨眼
+      const keep = new Set();
+      p.view.parts.eyes?.traverse((o) => keep.add(o));
+      p.view.object.traverse((o) => { if (o.material?.color && o.material.vertexColors && !keep.has(o)) { o.material = o.material.clone(); p.skin.push(o.material); } });
     }
   }
   for (const p of folk) {
@@ -118,10 +124,70 @@ export function moveIn(people, placed, room, still, use) {
     } else if (t > p.until) Object.assign(p, { act: 'idle', until: t + rand(1, 2), hailAt: t + rand(15, 30) });
   }
 
-  // 关着人的东西被碰了一下，里面的人会慌
+  // 被关着的人：每隔几秒被电一次，越来越黑，最后烧焦，等人来按复原
+  function suffer(p, dt, t) {
+    const { zap, burns, zapped, charred } = p.cage;
+    const was = p.fry;
+    p.fry = zap && !still ? fry(t - p.from, zap, burns) : was;
+    const now = p.fry.zap;
+    if (now && !was.zap) {
+      p.act = 'zap';
+      say(p, zapped && pick([zapped].flat()), t);
+      p.hush = t + 1.7;
+    } else if (p.fry.done) {
+      if (!was.done) { p.doneAt = t; say(p, charred && pick([charred].flat()), t); }
+      p.act = 'charred';
+      p.sayAt = Math.max(p.sayAt, t + 3);
+      rescue(p, t);
+    } else if (!now && (p.act !== 'panic' || t > p.until)) p.act = 'caged';
+    p.view.object.visible = !now?.bones; // 这一瞬间只看得到骨头
+
+    const goal = burns ? (p.fry.burn / burns) * (SOOT.length - 1) : 0;
+    p.soot += (goal - p.soot) * Math.min(1, dt * 5);
+    const i = Math.min(SOOT.length - 2, Math.floor(p.soot));
+    const left = SOOT[i] + (SOOT[i + 1] - SOOT[i]) * (p.soot - i);
+    for (const m of p.skin) m.color.setRGB(left, left * (0.86 + 0.14 * left), left * (0.8 + 0.2 * left));
+  }
+
+  // 烧焦了：离得最近、又有空的人走去按复原
+  function rescue(p, t) {
+    const b = p.button;
+    const going = p.helper && (p.helper.goal?.press === p || (p.helper.pressing === p && p.helper.act === 'work'));
+    if (!b || stare || going || t < p.doneAt + 2 || t < (p.askAt ?? 0)) return;
+    p.askAt = t + 0.5;
+    const free = folk.filter((q) => !q.cage && ['idle', 'walk', 'wave', 'sit', 'laugh'].includes(q.act) && !q.goal?.hail);
+    free.sort((a, c) => Math.hypot(a.x - b.x, a.y - b.y) - Math.hypot(c.x - b.x, c.y - b.y));
+    for (const q of free) {
+      const here = nearestFree(map, q.x, q.y);
+      const path = route(map, here, cellAt(map, b.x, b.y));
+      if (!path) continue;
+      [q.x, q.y] = cellPos(map, here);
+      Object.assign(q, { h: 0, seat: null, act: 'walk', path: path.slice(1), goal: { press: p } });
+      p.helper = q;
+      say(q, b.call, t);
+      q.hush = t + 3.5;
+      return;
+    }
+  }
+
+  // 复原：洗干净，等一下再从头开始
+  function revive(p, t) {
+    p.from = t + 1;
+    p.helper = null;
+    say(p, p.cage.revived && pick([p.cage.revived].flat()), t);
+  }
+
+  // 某样东西里面的人怎么样了，给那样东西的 live 用
+  function inside(key) {
+    const p = folk.find((q) => q.cage && (q.cage.key === key || q.button?.key === key));
+    return p?.fry;
+  }
+
+  // 关着人的东西被碰了一下，里面的人会慌；碰的是复原按钮，就复原
   function rattle(key, t) {
     for (const p of folk) {
-      if (p.cage?.key !== key || p.act === 'zap') continue;
+      if (p.cage && p.button?.key === key) revive(p, t);
+      if (p.cage?.key !== key || p.act === 'zap' || p.act === 'charred') continue;
       Object.assign(p, { act: 'panic', until: t + 2.8 });
       say(p, p.cage.ouch && pick([p.cage.ouch].flat()), t);
     }
@@ -156,13 +222,7 @@ export function moveIn(people, placed, room, still, use) {
     for (const p of folk) {
       if (p.lord && !stare && !still) greet(p, t);
       if (p.cage) {
-        const now = p.cage.zap && !still ? shock(t, p.cage.zap) : null;
-        if (now && p.act !== 'zap') {
-          p.act = 'zap';
-          say(p, p.cage.zapped && pick([p.cage.zapped].flat()), t);
-          p.hush = t + 1.7;
-        } else if (!now && (p.act === 'zap' || t > p.until)) p.act = 'caged';
-        p.view.object.visible = !now?.bones; // 这一瞬间只看得到骨头
+        suffer(p, dt, t);
       } else if (stare) {
         if (p.act !== 'sit') p.want = toward(p, stare);
         p.sayAt = Math.max(p.sayAt, t + 3);
@@ -173,8 +233,11 @@ export function moveIn(people, placed, room, still, use) {
             const met = Math.hypot(p.lord.x - p.x, p.lord.y - p.y) < FRONT + 0.4;
             Object.assign(p, { goal: null, want: toward(p, p.lord), act: met ? 'raise' : 'idle', bowAt: t + 1.4, until: t + (met ? 4.8 : 1) });
             if (met) p.lord.until = Math.max(p.lord.act === 'sit' ? p.lord.until : 0, t + 5);
+          } else if (p.goal?.press) {
+            const { button } = p.goal.press;
+            Object.assign(p, { x: button.x, y: button.y, want: button.face, pressing: p.goal.press, job: button.key, goal: null, act: 'work', until: t + 1.3 });
           } else if (p.goal?.of) {
-            Object.assign(p, { x: p.goal.x, y: p.goal.y, want: p.goal.face, seat: p.goal.key, last: p.goal.key, job: p.goal.of, goal: null, act: 'work', until: t + 2.4 });
+            Object.assign(p, { x: p.goal.x, y: p.goal.y, want: p.goal.face, seat: p.goal.key, last: p.goal.key, job: p.goal.of, pressing: null, goal: null, act: 'work', until: t + 2.4 });
           } else if (p.goal) {
             Object.assign(p, { x: p.goal.x, y: p.goal.y, h: p.goal.h - 0.3, want: p.goal.face, seat: p.goal.key, goal: null, act: 'sit', until: t + rand(9, 20) });
           } else {
@@ -208,6 +271,6 @@ export function moveIn(people, placed, room, still, use) {
       pose(p.view.parts, p.act, t, p.seed);
     }
   }
-  return { folk, step, hold, aside, release, rattle };
+  return { folk, step, hold, aside, release, rattle, inside };
 }
 
