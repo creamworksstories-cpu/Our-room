@@ -369,6 +369,8 @@ export function moveIn(people, placed, room, still, use, guests = []) {
       if (p.chats.length && !stare && !still) chat(p, t);
       if (p.cage) {
         suffer(p, dt, t);
+      } else if (p.puppet) {
+        // 有人在外面摆弄他（escape.js），自己什么都不做
       } else if (stare) {
         if (p.act !== 'sit') p.want = toward(p, stare);
         p.sayAt = Math.max(p.sayAt, t + 3);

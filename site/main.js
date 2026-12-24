@@ -1,13 +1,15 @@
 // 展示网站：载入房间、镜头、点选、白天晚上、上下楼。
 import * as THREE from 'three';
 import { Kit } from './kit.js';
-import { placeAll, inRoom, dreamOf } from './layout.js';
+import { placeAll, inRoom, dreamOf, walkMap, nearestFree, cellPos } from './layout.js';
 import { toObject, outlineDim, freshLamps } from './draw.js';
 import { buildShell, buildGrid } from './shell.js';
 import { moveIn } from './life.js';
 import { playMusic } from './music.js';
 import { buildDoor, haunt } from './door.js';
 import { buildScare } from './button-scare.js';
+import { buildEscape } from './escape.js';
+import { buildLurker } from './lurker.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
@@ -176,6 +178,10 @@ export async function start(manifest, base) {
   const basement = floorOf('basement');
   for (const f of plans) if (f.things.some((e) => e.def.music)) floorOf(f.id);
   let here = upstairs; // 现在看的这一层
+  // 只在自己电脑上预览时：有人在等这台电脑的主人
+  const stalker = people.find((p) => manifest.me && p.def.lurk?.who === manifest.me);
+  const lurker = stalker && buildLurker(stalker.def, room, upstairs.views.map((v) => v.place));
+  if (lurker) upstairs.root.add(lurker.root);
   const door = room.door && buildDoor(room);
   if (door) upstairs.root.add(door.view.object);
   document.fonts?.addEventListener?.('loadingdone', () => { for (const v of floors.flatMap((f) => f.views)) v.redraw(); door?.view.redraw(); });
@@ -187,6 +193,7 @@ export async function start(manifest, base) {
   let rise = 0; // 上下楼的时候，镜头离原来的高度多远
   let ghost = null; // 门后面的东西，下面才准备好
   let trap = null;  // 红按钮的下场，也是下面才准备好
+  let outside = null; // 网页外面的人，也是
   const busy = () => ghost?.playing() || trap?.playing(); // 正在吓人，别的都不能按
   const fitZoom = () => {
     const { bounds } = here;
@@ -195,12 +202,13 @@ export async function start(manifest, base) {
     const [aw, ah] = [size[0] - pad.l - pad.r, size[1] - pad.t - pad.b];
     return { zoom: Math.min(aw / (bounds.x1 - bounds.x0), ah / (bounds.y1 - bounds.y0)), dx: (pad.r - pad.l) / 2, dy: (pad.b - pad.t) / 2 };
   };
-  function fit() {
+  const whole = () => { // 看得到整个房间的镜头
     const { bounds } = here;
     const f = fitZoom();
-    view.zoom = f.zoom;
-    view.x = (bounds.x0 + bounds.x1) / 2 + f.dx / f.zoom;
-    view.y = (bounds.y0 + bounds.y1) / 2 - f.dy / f.zoom;
+    return { x: (bounds.x0 + bounds.x1) / 2 + f.dx / f.zoom, y: (bounds.y0 + bounds.y1) / 2 - f.dy / f.zoom, zoom: f.zoom };
+  };
+  function fit() {
+    Object.assign(view, whole());
     touched = false;
     aim();
   }
@@ -231,6 +239,7 @@ export async function start(manifest, base) {
     renderer.setSize(...size, false);
     ghost?.resize(...size);
     trap?.resize(...size);
+    outside?.resize();
     if (touched) aim(); else fit();
   }
   addEventListener('resize', resize);
@@ -288,7 +297,7 @@ export async function start(manifest, base) {
   const fingers = new Map();
   let moved = 0;
   let pinch = 0;
-  canvas.addEventListener('pointerdown', (e) => { if (busy()) return; canvas.setPointerCapture(e.pointerId); fingers.set(e.pointerId, [e.clientX, e.clientY]); if (fingers.size === 1) moved = 0; pinch = 0; });
+  canvas.addEventListener('pointerdown', (e) => { if (busy() || outside.playing()) return; canvas.setPointerCapture(e.pointerId); fingers.set(e.pointerId, [e.clientX, e.clientY]); if (fingers.size === 1) moved = 0; pinch = 0; });
   canvas.addEventListener('pointermove', (e) => {
     const was = fingers.get(e.pointerId);
     if (!was) { if (e.pointerType === 'mouse') canvas.classList.toggle('point', !!hit(e.clientX, e.clientY)); return; }
@@ -320,8 +329,8 @@ export async function start(manifest, base) {
   };
   canvas.addEventListener('pointerup', lift);
   canvas.addEventListener('pointercancel', lift);
-  canvas.addEventListener('wheel', (e) => { e.preventDefault(); if (!busy()) zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015))); }, { passive: false });
-  addEventListener('keydown', (e) => { if (e.key === 'Escape') { ghost?.stop(t); trap?.stop(t); choose(null); openNews(false); } });
+  canvas.addEventListener('wheel', (e) => { e.preventDefault(); if (!busy() && !outside.playing()) zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015))); }, { passive: false });
+  addEventListener('keydown', (e) => { if (e.key === 'Escape') { ghost?.stop(t); trap?.stop(t); outside.skip(t); choose(null); openNews(false); } });
 
   // ---- 按钮 ----
   const hour = new Date().getHours() + new Date().getMinutes() / 60;
@@ -351,9 +360,9 @@ export async function start(manifest, base) {
     for (const f of floors) showGrid(f, on);
     choose(null);
   };
-  $('b-in').onclick = () => zoomAt(size[0] / 2, size[1] / 2, 1.35);
-  $('b-out').onclick = () => zoomAt(size[0] / 2, size[1] / 2, 1 / 1.35);
-  $('b-fit').onclick = fit;
+  $('b-in').onclick = () => { if (!outside.playing()) zoomAt(size[0] / 2, size[1] / 2, 1.35); };
+  $('b-out').onclick = () => { if (!outside.playing()) zoomAt(size[0] / 2, size[1] / 2, 1 / 1.35); };
+  $('b-fit').onclick = () => { if (!outside.playing()) fit(); };
   const openNews = (on) => { $('news').classList.toggle('open', on); $('b-news').setAttribute('aria-expanded', on); };
   $('b-news').onclick = () => openNews(!$('news').classList.contains('open'));
 
@@ -362,6 +371,7 @@ export async function start(manifest, base) {
   const ways = $('ways'); // 去别的房间的按钮
   let ride = null;
   function enter(floor) {
+    outside.leave();
     here.root.visible = false;
     here.layer.hidden = true;
     here = floor;
@@ -394,11 +404,13 @@ export async function start(manifest, base) {
   let shake = null;
   function turn() {
     if (!here.dream || shake !== null || busy()) return;
+    if (outside.on()) { outside.nag(); return; }
     shake = still ? SHAKE : 0;
     if (!still) canvas.classList.add('shake');
   }
   function dreaming(dt) {
     const { dream } = here;
+    if (outside.on()) return; // 真正的真相已经露出来了，不再切换
     if (busy()) here.turnAt = Math.max(here.turnAt, t + 6);
     if (shake === null) { if (t > here.turnAt) turn(); return; }
     const was = shake;
@@ -407,7 +419,7 @@ export async function start(manifest, base) {
       choose(null);
       here.show(!here.real);
       here.turnAt = t + (here.real ? dream.real : dream.again);
-      if (here.real) here.life.reveal(dream, t); else here.life.restart(t);
+      if (here.real) { here.life.reveal(dream, t); outside.arm(t); } else { here.life.restart(t); outside.disarm(); }
       $('truth').hidden = false;
       $('truth').textContent = dream.captions[here.real ? 'real' : 'dream'];
       $('truth').classList.toggle('real', here.real);
@@ -419,6 +431,7 @@ export async function start(manifest, base) {
   function go(to = here === upstairs ? 'basement' : 'room') {
     if (ride || busy() || to === here.id) return;
     trap.stop(t);
+    outside.leave();
     document.body.classList.add('ready');
     choose(null);
     if (still) enter(floorOf(to)); else ride = { to, t: 0, way: Math.sign(level(to) - level(here.id)) };
@@ -502,11 +515,31 @@ export async function start(manifest, base) {
   }
   trap = buildScare({ ...stage, get life() { return basement.life; }, wake() { for (const v of basement.views) if (!v.place.def.trap) poke(v); } }, still);
   trap.resize(...size);
+  outside = buildEscape({
+    view: canvas, labels, title: $('title'), truth: $('truth'), news: $('news'), put, toScreen,
+    sound: music.sound,
+    quiet: () => choose(null),
+    floor: () => ({ life: here.life, views: here.views, by: here.dream.by }),
+    spot: (x, y) => { const m = walkMap(here.dream.truth, here.room); return cellPos(m, nearestFree(m, x, y)); },
+    // 房间在屏幕上的中心和大小
+    room() {
+      const { bounds: b } = here;
+      return { x: size[0] / 2 + ((b.x0 + b.x1) / 2 - view.x) * view.zoom, y: size[1] / 2 - ((b.y0 + b.y1) / 2 - view.y) * view.zoom, w: (b.x1 - b.x0) * view.zoom, h: (b.y1 - b.y0) * view.zoom };
+    },
+    look: {
+      now: () => ({ ...view }),
+      whole,
+      at(x, y, z, times) { const [a, b] = flatten(x, y, z); return { x: a, y: b, zoom: whole().zoom * times }; }, // 推近看某个地方
+      set(v) { Object.assign(view, v); aim(); },
+      fit,
+    },
+  }, people.find((p) => p.id === basement?.dream?.who)?.def ?? {}, still);
 
   enter(floorOf(location.hash.slice(1)) ?? upstairs);
 
   // ---- 每一帧 ----
   let before = performance.now();
+  const whisper = el('div', 'say'); // 角落那个人说的话
   const dead = new Set();
   renderer.setAnimationLoop((now) => {
     const dt = Math.min(0.1, (now - before) / 1000);
@@ -524,7 +557,11 @@ export async function start(manifest, base) {
       v.tick(t, night, real);
       if (v.place.def.live && !dead.has(v)) { try { v.place.def.live(v.parts, t, night, t - v.poked, v.place.def.trap ? trap.since() : life.inside(v.place.key, t), real); } catch (e) { console.error(v.place.key, e); dead.add(v); } }
     }
+    outside.step(dt, t);
     if (here === upstairs) {
+      const line = lurker?.step(dt, t);
+      if (line && !whisper.isConnected) upstairs.layer.append(whisper);
+      if (whisper.isConnected) { whisper.textContent = line ?? ''; whisper.hidden = !line; put(whisper, ...toScreen(lurker.x, 1.62, lurker.y), true); }
       door?.view.tick(t, night);
       ghost?.step(dt, t, night);
     } else if (here === basement) trap.step(dt, t);

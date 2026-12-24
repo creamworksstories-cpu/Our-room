@@ -227,6 +227,15 @@ export function resetOf(placed, key) {
   return { key: p.key, x: p.x + ox, y: p.y + oy, face: Math.atan2(-ox, -oy), call: p.def.call };
 }
 
+// 只有他看得见的人（lurker.js）：每天站在哪里，写成占房间宽和深的几成。从盆栽后面，一天一步走到最前面
+export const LURK = [[0.13, 0.46], [0.24, 0.52], [0.33, 0.58], [0.41, 0.64], [0.45, 0.72], [0.48, 0.82], [0.53, 0.91]];
+// 第一次看到算第 0 天；走完以后空一天，再从头来
+export const lurkDay = (now, first) => Math.max(0, Math.floor((now - first) / 86400e3)) % (LURK.length + 1);
+export function lurkSpot(day, map, [w, d]) {
+  const [x, y] = LURK[Math.min(day, LURK.length - 1)];
+  return cellPos(map, nearestFree(map, w * x, d * y));
+}
+
 // 所有能坐的位置
 export function seatsOf(placed) {
   const out = [];

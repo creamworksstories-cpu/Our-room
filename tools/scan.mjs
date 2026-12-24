@@ -60,10 +60,14 @@ export async function manifest({ local = false } = {}) {
   const { byFile, commits } = history();
   const people = files('people');
   const names = new Map();
+  const owners = new Map();
   for (const p of people) {
     const def = await load(p.file).catch(() => null);
-    for (const g of def?.git ?? []) names.set(String(g).toLowerCase(), def.name);
+    for (const g of def?.git ?? []) { names.set(String(g).toLowerCase(), def.name); owners.set(String(g).toLowerCase(), p.id); }
   }
+  // 自己电脑上的预览才知道是谁在看，打包上线的清单里没有这个
+  let me;
+  if (local) try { me = owners.get(git('config', 'user.name').trim().toLowerCase()); } catch { /* 没设定名字就算了 */ }
   const who = (x) => x && { who: names.get(x.who.toLowerCase()) ?? x.who, when: x.when };
   const floors = FLOORS.map((dir) => ({
     id: floorId(dir),
@@ -75,6 +79,7 @@ export async function manifest({ local = false } = {}) {
   return {
     rev: hash(all.map((f) => f + hash(readFileSync(join(ROOT, f)))).join() + JSON.stringify(commits[0] ?? '')),
     local,
+    ...(me && { me }),
     floors,
     people: people.map(({ id, file }) => ({ id, file })),
     patterns: files('patterns').map(({ id, file }) => ({ id, file })),

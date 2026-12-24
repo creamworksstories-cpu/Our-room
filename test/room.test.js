@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Kit, shapes } from '../site/kit.js';
-import { placeAll, problems, walkMap, route, cellAt, nearestFree, seatsOf, jobsOf, cageOf, resetOf, shock, fry, inRoom, dreamOf } from '../site/layout.js';
+import { placeAll, problems, walkMap, route, cellAt, nearestFree, seatsOf, jobsOf, cageOf, resetOf, shock, fry, inRoom, dreamOf, LURK, lurkDay, lurkSpot } from '../site/layout.js';
 import { check, checkGuest, checkTalk, tryBuild } from '../tools/check.mjs';
 import { readTune, readSong } from '../site/music.js';
+import { files, load, manifest } from '../tools/scan.mjs';
 
 const room = { size: [10, 10], height: 4, door: { wall: 'left', at: 7.6 } };
 const thing = (id, def) => ({ id, def: { name: id, build() {}, ...def } });
@@ -196,4 +197,26 @@ test('画错的东西会报出来', () => {
   assert.throws(() => tryBuild({ build(k) { k.box('berry', [1, 1, 1]); oops(); } }));
   assert.throws(() => tryBuild({ build(k) { k.picture({ size: [1, 1], draw(c) { c.fillRect(0, 0, 1, 1); nope.x = 1; } }); } }));
   assert.throws(() => tryBuild({ build(k) { k.part('a').box('berry', [1, 1, 1]); }, live({ b }) { b.rotation.x = 1; } }));
+});
+
+test('只有他看得见的人：每天往前站一步，走完空一天再从头来', async () => {
+  const day = 86400e3;
+  assert.deepEqual([0, 0.9, 1, 6.5, 7.5, 8].map((d) => lurkDay(d * day, 0)), [0, 0, 1, 6, 7, 0]);
+  assert.equal(lurkDay(0, day), 0); // 电脑时间被往回调也不会出错
+  const { floors } = await check();
+  const { room: def, placed } = floors.find((f) => f.dir === 'room');
+  const map = walkMap(placed, def);
+  const near = LURK.map((_, i) => lurkSpot(i, map, def.size)).map(([x, y]) => { assert.ok(!map.block[cellAt(map, x, y)]); return x + y; });
+  for (let i = 1; i < near.length; i++) assert.ok(near[i] > near[i - 1], `第 ${i} 天没有更靠近`);
+});
+
+test('谁在看：只有自己电脑上的预览知道，上线的清单里没有；写了 lurk 的人要等得到对方', async () => {
+  assert.equal('me' in await manifest(), false);
+  const ids = files('people').map((p) => p.id);
+  const { me } = await manifest({ local: true });
+  if (me) assert.ok(ids.includes(me));
+  for (const p of files('people')) {
+    const { lurk } = await load(p.file);
+    if (lurk) { assert.ok(ids.includes(lurk.who)); assert.ok([...lurk.line].length <= 24); }
+  }
 });
