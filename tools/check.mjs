@@ -117,7 +117,7 @@ export async function check() {
           if (v !== undefined && !Object.hasOwn(opts, v)) throw new Error(`look.${key} 没有「${v}」，可以用：${Object.keys(opts).join('、')}`);
         }
         for (const [key, v] of Object.entries(one.look ?? {})) if (/color$|skin/i.test(key)) hex(v);
-        if ([...(one.says ?? []), one.laugh ?? ''].some((s) => [...String(s)].length > 24)) throw new Error('says 每句最多 24 个字');
+        if ([...(one.says ?? []), one.laugh ?? '', one.salute?.line ?? ''].some((s) => [...String(s)].length > 24)) throw new Error('says 每句最多 24 个字');
         const k = buildPerson(one);
         if (k.count() > MAX_POINTS) throw new Error('小人太复杂了');
         if (one.at && !nums(one.at, 2)) throw new Error('at 要写成 [数字, 数字]');

@@ -54,6 +54,24 @@ const look = {
   shoeColor: 'grape',
 };
 
+// 应援灯牌：两面都有字，外圈的灯泡轮流亮
+function drawSign(c, w, h, t) {
+  c.fillStyle = '#2a0f33';
+  c.fillRect(0, 0, w, h);
+  const on = Math.floor(t * 4);
+  const bulbs = [];
+  for (let i = 0; i <= 10; i++) bulbs.push([5 + (i * (w - 10)) / 10, 5], [w - 5 - (i * (w - 10)) / 10, h - 5]);
+  for (let i = 1; i < 5; i++) bulbs.push([w - 5, 5 + (i * (h - 10)) / 5], [5, h - 5 - (i * (h - 10)) / 5]);
+  bulbs.forEach(([x, y], i) => { c.fillStyle = (i + on) % 3 ? '#ff5fa8' : '#fff6d8'; c.beginPath(); c.arc(x, y, 2.6, 0, 7); c.fill(); });
+  c.font = '900 47px "PingFang SC", "Microsoft YaHei", sans-serif';
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  c.shadowColor = '#ff3d95';
+  c.shadowBlur = 14;
+  c.fillStyle = '#ffe75e';
+  for (let i = 0; i < 2; i++) c.fillText('盟主', w / 2, h / 2 + 2);
+}
+
 export default {
   name: '阿桄',
   git: ['gwtan97-afk'],
@@ -62,8 +80,16 @@ export default {
   says: ['嘿嘿嘿', '别怕，我只是切火锅料', '我什么都没做哦'],
   // 恶作剧：偷偷跟着 Liren，趁他没看到戳一下
   sneak: { who: 'owner', start: '嘘……', ouch: '💥 哎哟！', end: '嘿嘿嘿' },
+  // 遇到 Yuki：走到她面前，举起灯牌，鞠躬
+  salute: { who: 'friend', line: '盟主！' },
   wear({ head, body }) {
     drawHead(head);
+
+    // 「盟主」灯牌，平时收起来
+    const sign = body.part('sign', [0, 0.8, 0.02]);
+    for (const s of [-1, 1]) sign.bar('cloud', [s * 0.42, -0.1, 0], [s * 0.47, 0.8, 0], 0.026);
+    sign.box('berry', [1.26, 0.7, 0.09], [0, 0.72, 0], { round: 0.05 });
+    for (const s of [1, -1]) sign.picture({ size: [1.16, 0.6], at: [0, 0.77, s * 0.052], tilt: s < 0 ? [0, 180, 0] : undefined, draw: drawSign, every: 0.25, glow: true });
 
     // 白色毛领
     body.ring('white', [0.15, 0.065], [0, 0.665, 0.01], { tilt: [10, 0, 0] });

@@ -428,6 +428,7 @@ export async function start(manifest, base) {
     const to = gloom();
     if (dark !== to) { dark += Math.sign(to - dark) * Math.min(Math.abs(to - dark), dt * 1.4); mood(); }
     life.step(dt, t);
+    for (const p of life.folk) p.view.tick(t, night);
     music.step();
     for (const v of views) {
       v.tick(t, night);
@@ -444,10 +445,10 @@ export async function start(manifest, base) {
       const [x, y] = toScreen(p.x, p.h, p.y);
       put(p.tag, x, y + 6);
       p.say.hidden = !p.line || chosen?.person === p;
-      if (p.line) { if (p.say.textContent !== p.line) p.say.textContent = p.line; const [a, b] = toScreen(p.x, p.h + 1.62, p.y); put(p.say, a, b, true); }
+      if (p.line) { if (p.say.textContent !== p.line) p.say.textContent = p.line; const [a, b] = toScreen(p.x, p.h + p.top, p.y); put(p.say, a, b, true); }
     }
     if (chosen) {
-      const at = chosen.kind === 'tile' ? [chosen.x + 0.5, 0, chosen.y + 0.5] : chosen.kind === 'door' ? door.spot(2.6) : chosen.kind === 'person' ? [chosen.person.x, chosen.person.h + 1.62, chosen.person.y] : [chosen.place.x, views.find((v) => v === chosen.view).top, chosen.place.y];
+      const at = chosen.kind === 'tile' ? [chosen.x + 0.5, 0, chosen.y + 0.5] : chosen.kind === 'door' ? door.spot(2.6) : chosen.kind === 'person' ? [chosen.person.x, chosen.person.h + chosen.person.top, chosen.person.y] : [chosen.place.x, views.find((v) => v === chosen.view).top, chosen.place.y];
       put(card, ...toScreen(...at), true);
     }
     if (ghost?.tap.isConnected) put(ghost.tap, ...toScreen(...door.spot(2.6)), true);
