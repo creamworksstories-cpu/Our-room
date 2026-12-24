@@ -1,6 +1,10 @@
 {
   "rules": {
     ".read": false,
+    "snowman": {
+      ".read": true,
+      ".write": "newData.isNumber() && newData.val() === (data.exists() ? data.val() : 0) + 1"
+    },
     "dodge": {
       "$board": {
         ".read": "$board === 'all' || $board.matches(/^w[0-9]{4}$/)",

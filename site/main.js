@@ -12,7 +12,10 @@ import { buildEscape } from './escape.js';
 import { buildLurker } from './lurker.js';
 import { buildSnow } from './snow.js';
 import { buildArcade } from './arcade.js';
-import { nameOf } from './scores.js';
+import { nameOf, createScores } from './scores.js';
+import { visit, greeting } from './greet.js';
+import { EVENTS, eventOf, powerCut, buildToday } from './today.js';
+import { createCounter, buildSnowman, progress, FULL } from './snowman.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
@@ -270,7 +273,8 @@ export async function start(manifest, base) {
   const same = (a, b) => a && b && a.kind === b.kind && (a.kind === 'tile' ? a.x === b.x && a.y === b.y : a.view === b.view);
   function choose(p) {
     chosen?.view?.highlight(false);
-    chosen = p && !same(p, chosen) ? p : null;
+    const again = p?.place?.def.tap || p?.kind === 'yard'; // 点了有反应的东西，连点几下都算
+    chosen = p && (again || !same(p, chosen)) ? p : null;
     if (chosen?.kind === 'door' && night && ghost.open(t)) chosen = null;
     if (chosen?.place?.def.dream || chosen?.person?.cage?.sit) { chosen = null; turn(); } // 点机器，或点坐在上面做梦的人
     if (chosen?.place?.def.stairs) { const to = chosen.place.def.stairs; chosen = null; go(to === true ? undefined : to); }
@@ -279,10 +283,21 @@ export async function start(manifest, base) {
     if (!chosen) return;
     chosen.view?.highlight(true);
     if (chosen.kind === 'thing') poke(chosen.view);
+    const reply = chosen.place?.def.tap?.(t, night);
+    if (reply) chosen.view.redraw();
+    if (reply?.gather) here.life.gather(chosen.place.x, chosen.place.y, reply.gather, t);
     if (chosen.place?.def.trap) trap.press(chosen.place, t);
     card.replaceChildren();
     const row = (t) => card.append(el('span', '', t));
-    if (chosen.kind === 'tile') {
+    if (chosen.kind === 'yard') {
+      const ok = snowmen.add();
+      if (ok) chosen.throw();
+      const { which, now } = progress(snowmen.total());
+      card.append(el('b', '', now === FULL ? `第 ${which} 个雪人堆好了！` : `一起堆雪人：${now} / ${FULL}`));
+      row(ok ? (now === FULL ? '再点一下，开始堆下一个' : `第 ${which} 个，今天你还能加 ${snowmen.left()} 团`) : '你今天加满了，明天再来，或叫朋友来加');
+      if (!snowmen.live()) row('大家的雪人还没接上，先记在这台设备');
+      if (ok && now === FULL) upstairs.life.cheer('雪人堆好了！！', t);
+    } else if (chosen.kind === 'tile') {
       card.append(el('b', '', `${here === upstairs ? '' : `${here.room.short ?? here.room.name}，`}第 [${chosen.x}, ${chosen.y}] 格`));
       row('空的，可以叫 Claude 放东西在这里');
     } else if (chosen.kind === 'door') {
@@ -296,6 +311,7 @@ export async function start(manifest, base) {
       const { place } = chosen;
       const r = here.records.get(place.id) ?? {};
       card.append(el('b', '', place.def.name));
+      if (reply?.note) row(reply.note);
       if (r.added) row(`${r.added.who} 加的，${ago(r.added.when)}`);
       if (r.changed && r.changed.when !== r.added?.when) row(`${r.changed.who} 改过，${ago(r.changed.when)}`);
       if (place.def.music) row('镜头靠近就听得到音乐');
@@ -354,14 +370,17 @@ export async function start(manifest, base) {
     $('b-night').textContent = night ? '开灯看' : '关灯看';
     for (const v of here.views) v.redraw();
   }
+  let blackout = false;
   function mood() {
     sky.color.lerpColors(new THREE.Color('#fff6e6'), new THREE.Color('#8d8be0'), dark);
     sky.groundColor.lerpColors(new THREE.Color('#e8b7a0'), new THREE.Color('#4b3a78'), dark);
     sky.intensity = 1.7 - dark * 0.45;
     sun.color.lerpColors(new THREE.Color('#fff3d8'), new THREE.Color('#8fa0ff'), dark);
     sun.intensity = 2.1 - dark * 1.6;
+    const out = blackout; // 停电的时候，灯全灭
+    if (out) { sky.intensity *= 0.3; sun.intensity *= 0.25; }
     outlineDim(1 - dark * 0.45);
-    for (const v of here.views) v.setNight(dark > 0.5, dark);
+    for (const v of here.views) v.setNight(!out && dark > 0.5, out ? 0 : dark);
   }
   $('b-night').onclick = () => { document.body.classList.add('ready'); night = !night; light(); };
 
@@ -409,6 +428,8 @@ export async function start(manifest, base) {
     shake = null;
     canvas.classList.remove('shake');
     $('truth').hidden = true;
+    $('today').hidden = here !== upstairs;
+    if (here === upstairs) greet();
     if (here.dream) { here.show(false); here.life.restart(t); here.turnAt = t + here.dream.first; }
   }
 
@@ -561,6 +582,45 @@ export async function start(manifest, base) {
     },
   });
 
+  // ---- 今日怪事、院子里的雪人、记得来过的人 ----
+  const kept = (() => { try { return localStorage; } catch { return null; } })();
+  const wish = manifest.local && EVENTS.find((e) => e.id === new URLSearchParams(location.search).get('event')); // 自己电脑上可以指定看哪一件
+  const lot = upstairs.views.map((v) => v.place);
+  const map = walkMap(lot, room);
+  const today = buildToday(wish || eventOf(Date.now()), {
+    folk: upstairs.life.folk,
+    cat: upstairs.views.find((v) => v.place.id === 'orange-cat')?.place.def,
+    free: (x, y) => cellPos(map, nearestFree(map, x, y)),
+  });
+  for (const { v } of today.extras) upstairs.root.add(v.object);
+  if (today.event.flakes) snow.colors(today.event.flakes);
+  $('today').textContent = `今日怪事：${today.event.title}`;
+
+  const snowmen = createCounter({ store: kept, fetch: (...a) => fetch(...a) });
+  const yard = room.snow && buildSnowman(people.find((p) => p.id === 'owner')?.def.look?.hatColor ?? 'berry', still);
+  if (yard) {
+    yard.at = [W + 1.55, 5.2];
+    yard.view.object.position.set(yard.at[0], -0.55, yard.at[1]);
+    yard.view.object.rotation.y = Math.PI / 4;
+    yard.view.object.userData.pick = { kind: 'yard', view: yard.view, throw: yard.throw };
+    upstairs.root.add(yard.view.object);
+    const pull = () => { if (!document.hidden && here === upstairs) snowmen.pull(); };
+    snowmen.pull();
+    setInterval(pull, 30000);
+  }
+
+  let greetAt = Infinity;
+  let word = null;
+  function greet() {
+    if (word) return; // 每次打开网页只打一次招呼
+    let was = null;
+    try { was = JSON.parse(kept?.getItem('visits')); } catch { /* 记录坏了就当第一次来 */ }
+    const me = createScores({ store: kept, fetch: () => Promise.reject() }).me();
+    word = greeting(was, Date.now(), { face: me.face, name: { owner: 'Liren', friend: 'Yuki', aguang: '阿桄' }[me.face] ?? me.name });
+    try { kept?.setItem('visits', JSON.stringify(visit(was, Date.now()))); } catch { /* 不给存就算了 */ }
+    greetAt = t + 2.5;
+  }
+
   enter(floorOf(location.hash.slice(1)) ?? upstairs);
 
   // ---- 每一帧 ----
@@ -578,6 +638,13 @@ export async function start(manifest, base) {
     const to = gloom();
     if (dark !== to) { dark += Math.sign(to - dark) * Math.min(Math.abs(to - dark), dt * 1.4); mood(); }
     life.step(dt, t);
+    if (here === upstairs) {
+      today.step(t, night);
+      const out = !!today.event.cut && powerCut(t);
+      if (out !== blackout) { blackout = out; mood(); }
+      if (t > greetAt && life.hello(word.who, word.line, t)) greetAt = Infinity;
+      if (yard) { yard.step(dt, t, snowmen.total()); yard.view.tick(t, night); }
+    } else if (blackout) { blackout = false; mood(); }
     for (const p of life.folk) if (!p.away) p.view.tick(t, night);
     music.step();
     for (const v of views) {
@@ -605,7 +672,7 @@ export async function start(manifest, base) {
     }
     if (chosen?.person?.away) choose(null);
     if (chosen) {
-      const at = chosen.kind === 'tile' ? [chosen.x + 0.5, 0, chosen.y + 0.5] : chosen.kind === 'door' ? door.spot(2.6) : chosen.kind === 'person' ? [chosen.person.x, chosen.person.h + chosen.person.top, chosen.person.y] : [chosen.place.x, views.find((v) => v === chosen.view).top, chosen.place.y];
+      const at = chosen.kind === 'tile' ? [chosen.x + 0.5, 0, chosen.y + 0.5] : chosen.kind === 'door' ? door.spot(2.6) : chosen.kind === 'yard' ? [yard.at[0], yard.top - 0.5, yard.at[1]] : chosen.kind === 'person' ? [chosen.person.x, chosen.person.h + chosen.person.top, chosen.person.y] : [chosen.place.x, views.find((v) => v === chosen.view).top, chosen.place.y];
       put(card, ...toScreen(...at), true);
     }
     if (ghost?.tap.isConnected) put(ghost.tap, ...toScreen(...door.spot(2.6)), true);

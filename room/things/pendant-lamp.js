@@ -1,7 +1,7 @@
 export default {
   name: '餐桌吊灯',
   rug: true,               // 从天花板吊下来，不占地，所以能在餐桌上方
-  at: [7, 7],
+  at: [9.2, 9.2],
   size: [1, 1, 4],
   build(k) {
     k.bar('ink', [0, 2.6, 0], [0, 3.98, 0], 0.012, { line: false });

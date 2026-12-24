@@ -5,6 +5,7 @@ export function buildSnow(canvas, still) {
   let flakes = [];
   let t = 0;
   let drawn = false;
+  let colors = ['#fff']; // 平常下雪；今日怪事可以换成别的
 
   function resize(w, h) {
     const sharp = Math.min(devicePixelRatio, 1.5);
@@ -20,14 +21,15 @@ export function buildSnow(canvas, still) {
 
   return {
     resize,
+    colors(list) { colors = list; },
     step(dt, on) {
       canvas.hidden = !on;
       if (!on || (still && drawn)) return;
       t += dt;
       const [w, h] = size;
       c.clearRect(0, 0, w, h);
-      c.fillStyle = '#fff';
-      for (const f of flakes) {
+      for (const [i, f] of flakes.entries()) {
+        c.fillStyle = colors[i % colors.length];
         const y = ((f.y * (h + 20) + t * f.fall) % (h + 20)) - 10;
         const x = ((f.x * (w + 40) + t * (4 + f.near * 9) + Math.sin(t * f.beat + f.from) * f.sway) % (w + 40) + w + 40) % (w + 40) - 20;
         c.globalAlpha = 0.5 + f.near * 0.45;

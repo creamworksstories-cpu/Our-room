@@ -1,6 +1,6 @@
 export default {
   name: '石头圆餐桌',
-  at: [6.5, 6.5],
+  at: [8.7, 8.7],
   size: [2, 2, 0.8],
   top: 0.8,
   build(k) {

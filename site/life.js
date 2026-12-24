@@ -367,6 +367,44 @@ export function moveIn(people, placed, room, still, use, guests = []) {
     for (const p of folk) if (!p.away && !p.cage && !p.scene && !p.stage && !stare && [...OPEN, 'laugh'].includes(p.act)) { Object.assign(p, { act: 'laugh', path: [], goal: null, until: t + 3 }); say(p, [...line].slice(0, 24).join(''), t); }
   }
 
+  // 吃火锅：有空的人都走到附近的椅子坐下来吃。sick：吃到毒药，脸会绿一阵子
+  function gather(x, y, { lines, sick }, t) {
+    const close = seats.filter((s) => !s.reserved && Math.hypot(s.x - x, s.y - y) < 2.2);
+    const words = [...lines].sort(() => Math.random() - 0.5);
+    let i = 0;
+    for (const p of folk) {
+      if (p.away || p.cage || p.stage || stare) continue;
+      if (sick) p.poison = t + (p.seat ? 0.8 : 99); // 还没吃到的人，坐下来才变绿
+      const line = words[i++ % words.length];
+      if (close.some((s) => s.key === p.seat)) { p.until = Math.max(p.until, t + 10); say(p, line, t); if (!sick) p.poison = 0; continue; }
+      if (still || p.scene || taken(p) || talking(p) || ![...OPEN, 'sit', 'laugh'].includes(p.act)) { if (sick && !p.goal?.eat) p.poison = 0; continue; }
+      const spot = close.filter((s) => !folk.some((q) => q.seat === s.key || q.goal?.key === s.key)).sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[0];
+      const here = nearestFree(map, p.x, p.y);
+      const path = spot && route(map, here, nearestFree(map, spot.x, spot.y));
+      if (!path) { p.poison = 0; continue; }
+      [p.x, p.y] = cellPos(map, here);
+      Object.assign(p, { h: 0, seat: null, act: 'walk', path: path.slice(1), goal: { ...spot, eat: line, sick } });
+    }
+  }
+  // 脸绿掉，再慢慢恢复
+  function tint(p, dt, t) {
+    const want = p.poison && t > p.poison && t < p.poison + 8 ? 1 : 0;
+    if (p.poison && t > p.poison + 8) p.poison = 0;
+    p.green = (p.green ?? 0) + (want - (p.green ?? 0)) * Math.min(1, dt * 3);
+    if (p.green < 0.01 && !want) { if (p.dye) { for (const m of p.dye) m.color.setRGB(1, 1, 1); p.green = 0; } return; }
+    if (!p.dye) { p.dye = []; p.view.object.traverse((o) => { if (o.material?.color && o.material.vertexColors) { o.material = o.material.clone(); p.dye.push(o.material); } }); }
+    for (const m of p.dye) m.color.setRGB(1 - p.green * 0.5, 1, 1 - p.green * 0.6);
+  }
+  // 有人来了：挥挥手，打声招呼
+  function hello(id, line, t) {
+    const p = folk.find((q) => q.id === id && !q.cage && !q.away);
+    if (!p || stare) return false;
+    if (p.act !== 'sit') Object.assign(p, { act: 'wave', path: [], goal: null, scene: null, h: 0, want: Math.PI / 4, until: t + 4.5 });
+    say(p, line, t);
+    p.hush = t + 6;
+    return true;
+  }
+
   function step(dt, t) {
     for (const p of folk) {
       if (p.away) continue;
@@ -408,7 +446,9 @@ export function moveIn(people, placed, room, still, use, guests = []) {
           } else if (p.goal?.of) {
             Object.assign(p, { x: p.goal.x, y: p.goal.y, want: p.goal.face, seat: p.goal.key, last: p.goal.key, job: p.goal.of, pressing: null, goal: null, act: 'work', until: t + 2.4 });
           } else if (p.goal) {
+            const { eat, sick } = p.goal;
             Object.assign(p, { x: p.goal.x, y: p.goal.y, h: p.goal.h - 0.3, want: p.goal.face, seat: p.goal.key, goal: null, act: 'sit', until: t + (p.guest ? rand(50, 100) : rand(9, 20)) });
+            if (eat) { say(p, eat, t); if (sick) p.poison = t + 0.6; }
           } else {
             const other = folk.find((q) => q !== p && q.act !== 'sneak' && Math.hypot(q.x - p.x, q.y - p.y) < 2.6);
             // 被人跟着时侧身站，画面上才看得到背后的人
@@ -445,10 +485,11 @@ export function moveIn(people, placed, room, still, use, guests = []) {
       p.view.object.position.set(p.x, p.h, p.y);
       p.view.object.rotation.y = p.face;
       if (p.guest) appear(p, t);
+      if (p.poison || p.green) tint(p, dt, t);
       pose(p.view.parts, p.act, t, p.seed);
       if (p.def.live && !p.dead) { try { p.def.live(p.view.parts, t, p.act, dt); } catch (e) { console.error(p.id, e); p.dead = true; } }
     }
   }
-  return { folk, step, hold, aside, release, rattle, inside, tap, restart, reveal, cheer };
+  return { folk, step, hold, aside, release, rattle, inside, tap, restart, reveal, cheer, gather, hello };
 }
 

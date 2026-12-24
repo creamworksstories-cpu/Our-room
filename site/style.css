@@ -36,6 +36,7 @@ body.below::after { opacity: 0; }
 #title p { margin: 4px 0 0; font-size: 14px; font-weight: 600; }
 body:is(.night, .below) #title p { color: #fbeefd; }
 #truth { display: inline-block; margin-top: 8px; padding: 3px 13px; border-radius: 999px; background: #6d4a9c; color: #fff; font-size: 14px; font-weight: 700; }
+#today { display: inline-block; margin-top: 7px; padding: 3px 12px; border-radius: 999px; background: #fffbc4; border: 2px solid var(--ink); color: var(--ink); font-size: 13px; font-weight: 700; }
 #truth.real { background: #9dff57; color: #1c2a14; }
 /* 幻觉和真相切换时，画面扭一下。只变颜色和形状，不忽明忽暗 */
 #view.shake { animation: shake .9s ease-in-out; }

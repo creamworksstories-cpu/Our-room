@@ -5,6 +5,7 @@ import { placeAll, problems, walkMap, route, cellAt, nearestFree, seatsOf, jobsO
 import { check, checkGuest, checkTalk, tryBuild } from '../tools/check.mjs';
 import { readTune, readSong } from '../site/music.js';
 import { files, load, manifest } from '../tools/scan.mjs';
+import { visit, greeting } from '../site/greet.js';
 
 const room = { size: [10, 10], height: 4, door: { wall: 'left', at: 7.6 } };
 const thing = (id, def) => ({ id, def: { name: id, build() {}, ...def } });
@@ -218,5 +219,24 @@ test('谁在看：只有自己电脑上的预览知道，上线的清单里没�
   for (const p of files('people')) {
     const { lurk } = await load(p.file);
     if (lurk) { assert.ok(ids.includes(lurk.who)); assert.ok([...lurk.line].length <= 24); }
+  }
+});
+
+test('小人记得你：隔几天、连续几天、半夜来，说的话不一样，也不会自己招呼自己', () => {
+  const at = (d, h) => new Date(2026, 11, d, h).getTime();
+  let log = null;
+  assert.equal(greeting(log, at(1, 14)).who, 'owner');
+  for (const d of [1, 2, 3]) log = visit(log, at(d, 14));
+  assert.deepEqual([log.count, log.streak], [3, 3]);
+  assert.match(greeting(log, at(4, 14)).line, /连来 4 天/);
+  assert.match(greeting(log, at(6, 14)).line, /3 天没来/);
+  assert.match(greeting(log, at(20, 14)).line, /终于来了/);
+  assert.match(greeting(log, at(4, 2)).line, /还不睡/);
+  assert.match(greeting(log, at(3, 14) + 60e3).line, /又是你/);
+  assert.equal(visit(log, at(9, 14)).streak, 1);
+  for (const face of ['owner', 'friend', 'aguang']) for (const [d, h] of [[3, 15], [4, 9], [4, 2], [4, 14], [6, 14], [20, 14]]) {
+    const g = greeting(log, at(d, h), { face, name: '一二三四五六七八' });
+    assert.notEqual(g.who, face);
+    assert.ok([...g.line].length <= 24, g.line);
   }
 });

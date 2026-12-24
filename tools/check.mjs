@@ -139,6 +139,7 @@ export async function check() {
       if (def.music !== undefined && !Array.isArray(def.music)) throw new Error('music 要写成 [一首歌, ...]');
       def.music?.forEach(readSong);
       if (def.stairs !== undefined && def.stairs !== true && !FLOORS.some((d) => floorId(d) === def.stairs)) throw new Error(`stairs 没有「${def.stairs}」这个房间，可以写 true 或 ${FLOORS.map(floorId).join('、')}`);
+      if (def.tap !== undefined) { const r = typeof def.tap === 'function' && def.tap(1, false); if (!r || typeof r.note !== 'string' || (r.gather && !(Array.isArray(r.gather.lines) && r.gather.lines.every(short)))) throw new Error("tap 要写成 tap(t) { return { note: '卡片上的话' } }"); }
       if (def.play !== undefined && def.play !== 'dodge') throw new Error('play 是点了要打开的小游戏，现在只有 dodge');
       if (def.sulk !== undefined && !(Array.isArray(def.sulk) && def.sulk.length && def.sulk.every(short))) throw new Error("sulk 要写成 ['一句话', ...]，每句最多 24 个字");
       if (def.cheer !== undefined && !(Array.isArray(def.cheer) && def.cheer.length && def.cheer.every(short))) throw new Error("cheer 要写成 ['一句话', ...]，每句最多 24 个字");

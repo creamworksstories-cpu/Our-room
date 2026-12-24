@@ -43,9 +43,15 @@
 ## 坐标
 
 - 客厅是 12 × 12 格（其他房间是 10 × 10），设定在 `room/room.js`。`[0, 0]` 在最里面的墙角，x 往画面右下，y 往左下。1 格大约一把椅子宽，小人高约 1.5。
-- 左墙沿着 y，右墙沿着 x。门在左墙 7.6 到 9.3，前面留点路。
+- 左墙沿着 y，右墙沿着 x。门在左墙 10.1 到 11.8，前面留点路。
 - 画面从右下方斜着看，所以高的东西靠墙放，不然会挡住后面。
 - 网站上的「显示格子」会标出同样的坐标。
+
+## 今日怪事和雪人
+
+- **今日怪事**：客厅每天发生一件（停电、猫变多……），大家同一天看到同一件。想加新的，在 `site/today.js` 的 `EVENTS` 多写一条。预览时用 http://localhost:8420/?event=cats 指定看哪一件，名字是那条的 `id`。
+- **雪人**在院子里（`site/snowman.js`），大家一起堆，次数和排行榜存在同一个数据库。
+- **数据库规则**在 `tools/scores-rules.json`。改了要请房主 Liren 到 Firebase 的 Rules 贴上并发布，不然新东西写不进去。
 
 ## 地下室
 
@@ -97,6 +103,7 @@ export default {
 | `stairs: true` | 点它就上楼或下楼。写房间的文件夹名就去那个房间：`'hall'` 去盟主厅，`'room'` 回客厅 |
 | `cheer: ['小菜一碟！', ...]` | 小人用完它以后说的话，和 `work` 一起用 |
 | `sulk: ['又输了！', ...]` | 和 `cheer` 一起用：小人用完它，一半机会玩输了气得跳起来，说这里的话。照抄 `arcade.js` |
+| `tap(t, night) { return { note: '第 2 台：天气预报' } }` | 访客每点一下执行一次，`note` 显示在卡片上，用来做「点一下换一样」。多回传 `gather: { lines: ['好烫！'], sick: false }`，有空的小人就会走到附近的椅子坐下来，说 `lines` 里的话；`sick: true` 会脸绿。照抄 `hotpot.js`、`tv.js` |
 | `play: 'dodge'` | 点它就打开小游戏「躲电击」。规则在 `site/dodge.js`，画面在 `site/arcade.js`，排行榜在 `site/scores.js` |
 | `cage: { who: 'aguang', at: [左右, 高, 前后], face: 45, says: [...], ouch: [...] }` | 把 `who`（小人的文件名）关在里面，他会拍玻璃喊话，走不出来；被点到时喊 `ouch`。加 `zap: 5, zapped: [...]` 就每 5 秒被电一次，喊 `zapped`；再加 `burns: 3, charred: [...], revived: [...]` 就越电越黑，第 3 次烧焦，等人复原。只在这样东西所在的那一层有效，拿掉就放人。照抄 `tank-broken.js` |
 | `dream: { who: 'owner', by: 'aguang', hides: ['reset-button'], ... }` | 有人被植入幻觉：这一层分成幻觉和真相两个版本。真相里 `who` 坐在这样东西上，被 `cage` 关的人是自由的，`hides` 里的东西不见，`by` 站到 `work` 的位置大笑。`draw` 和 `live` 最后会多拿到 `real`（现在是不是真相）。一层只能有一个，照抄 `dream-machine.js` |
