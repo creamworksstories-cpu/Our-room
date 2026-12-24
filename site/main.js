@@ -1,7 +1,7 @@
 // 展示网站：载入房间、镜头、点选、白天晚上、上下楼。
 import * as THREE from 'three';
 import { Kit } from './kit.js';
-import { placeAll, inRoom } from './layout.js';
+import { placeAll, inRoom, dreamOf } from './layout.js';
 import { toObject, outlineDim, freshLamps } from './draw.js';
 import { buildShell, buildGrid } from './shell.js';
 import { moveIn } from './life.js';
@@ -98,17 +98,29 @@ export async function start(manifest, base) {
         root.add(v.object);
       } catch (e) { console.error(p.id, e); broken.push(p.id); }
     }
-    const life = moveIn(folks, placed, room, still, (key) => poke(views.find((v) => v.place.key === key)), guests);
-    for (const v of views) v.rattle = () => life.rattle(v.place.key, t);
     const layer = el('div', 'layer');
-    for (const p of life.folk) {
-      p.view.object.userData.pick = { kind: 'person', person: p, view: p.view };
-      root.add(p.view.object);
-      p.tag = el('div', 'name', p.def.name);
-      p.say = el('div', 'say');
-      p.say.hidden = true;
-      layer.append(p.tag, p.say);
-    }
+    // 一群人，和他们的名字、说的话
+    const cast = (folks, placed, guests) => {
+      const life = moveIn(folks, placed, room, still, (key) => poke(views.find((v) => v.place.key === key)), guests);
+      const [crowd, words] = [new THREE.Group(), el('div', 'layer')];
+      for (const p of life.folk) {
+        p.view.object.userData.pick = { kind: 'person', person: p, view: p.view };
+        crowd.add(p.view.object);
+        p.tag = el('div', 'name', p.def.name);
+        p.say = el('div', 'say');
+        p.say.hidden = true;
+        words.append(p.tag, p.say);
+      }
+      return { life, crowd, words };
+    };
+    // 有人在做梦：幻觉和真相各有一群人。真相里做梦的人穿平常的衣服，戴着头盔
+    const dream = dreamOf(placed);
+    const casts = [cast(folks, dream?.imagined ?? placed, guests)];
+    if (dream) casts.push(cast(folks.map((p) => {
+      if (p.id !== dream.who) return p;
+      const { def } = people.find((q) => q.id === p.id);
+      return { ...p, def: { ...def, wear(h) { def.wear?.(h); dream.wear?.(h); } } };
+    }), dream.truth, []));
     const [W, D] = room.size;
     const axis = [];
     for (let x = 0; x < W; x++) axis.push([el('div', 'axis', `${x}`), x + 0.5, D + 0.25]);
@@ -117,13 +129,28 @@ export async function start(manifest, base) {
     layer.hidden = true;
     scene.add(root);
     labels.append(layer);
-    return {
-      id, room, root, shell, grid, views, life, layer, axis,
+    const floor = {
+      id, room, root, shell, grid, views, layer, axis, dream,
       records: new Map(list.map((t) => [t.id, t])),
       singers: views.map((v) => v.place).filter((p) => p.def.music),
       count: `${things.length} 样东西，${folks.length} 个人住`,
       bounds: { x0: -D * Q - 0.4, x1: W * Q + 0.4, y0: flatten(W, -0.6, D)[1], y1: room.height * UP[1] + 0.3 },
+      // 换成幻觉或真相的样子
+      show(real) {
+        const now = casts[real ? 1 : 0];
+        for (const c of casts) { root.remove(c.crowd); c.words.remove(); }
+        root.add(now.crowd);
+        layer.append(now.words);
+        Object.assign(floor, { real, life: now.life });
+        for (const v of views) {
+          if (dream?.hides.includes(v.place.id)) { if (real) root.remove(v.object); else root.add(v.object); }
+          if (dream) v.redraw();
+        }
+      },
     };
+    for (const v of views) v.rattle = () => floor.life.rattle(v.place.key, t);
+    floor.show(false);
+    return floor;
   }
   // 客厅、地下室和有音乐的房间一开始就布置好，其他房间第一次进去才布置，打开网页才不会慢
   const floors = [];
@@ -226,6 +253,7 @@ export async function start(manifest, base) {
     chosen?.view?.highlight(false);
     chosen = p && !same(p, chosen) ? p : null;
     if (chosen?.kind === 'door' && night && ghost.open(t)) chosen = null;
+    if (chosen?.place?.def.dream || chosen?.person?.cage?.sit) { chosen = null; turn(); } // 点机器，或点坐在上面做梦的人
     if (chosen?.place?.def.stairs) { const to = chosen.place.def.stairs; chosen = null; go(to === true ? undefined : to); }
     card.remove();
     if (!chosen) return;
@@ -354,6 +382,37 @@ export async function start(manifest, base) {
     light();
     mood();
     fit();
+    // 每次进来都先看到幻觉
+    shake = null;
+    canvas.classList.remove('shake');
+    $('truth').hidden = true;
+    if (here.dream) { here.show(false); here.life.restart(t); here.turnAt = t + here.dream.first; }
+  }
+
+  // ---- 幻觉和真相 ----
+  const SHAKE = 0.9; // 画面抖多久
+  let shake = null;
+  function turn() {
+    if (!here.dream || shake !== null || busy()) return;
+    shake = still ? SHAKE : 0;
+    if (!still) canvas.classList.add('shake');
+  }
+  function dreaming(dt) {
+    const { dream } = here;
+    if (busy()) here.turnAt = Math.max(here.turnAt, t + 6);
+    if (shake === null) { if (t > here.turnAt) turn(); return; }
+    const was = shake;
+    shake += dt;
+    if (still || (was < SHAKE / 2 && shake >= SHAKE / 2)) { // 抖得最厉害的时候换过去
+      choose(null);
+      here.show(!here.real);
+      here.turnAt = t + (here.real ? dream.real : dream.again);
+      if (here.real) here.life.reveal(dream, t); else here.life.restart(t);
+      $('truth').hidden = false;
+      $('truth').textContent = dream.captions[here.real ? 'real' : 'dream'];
+      $('truth').classList.toggle('real', here.real);
+    }
+    if (shake >= SHAKE) { shake = null; canvas.classList.remove('shake'); }
   }
   const level = (id) => ({ basement: -1, room: 0 })[id] ?? 1;
   // 没说去哪里：在客厅就下楼，在别的地方就回客厅
@@ -441,7 +500,7 @@ export async function start(manifest, base) {
     ghost.resize(...size);
     ghost.tap = tap;
   }
-  trap = buildScare({ ...stage, life: basement.life, wake() { for (const v of basement.views) if (!v.place.def.trap) poke(v); } }, still);
+  trap = buildScare({ ...stage, get life() { return basement.life; }, wake() { for (const v of basement.views) if (!v.place.def.trap) poke(v); } }, still);
   trap.resize(...size);
 
   enter(floorOf(location.hash.slice(1)) ?? upstairs);
@@ -454,15 +513,16 @@ export async function start(manifest, base) {
     before = now;
     t += dt;
     if (ride) glide(dt);
-    const { views, life, grid, axis } = here;
+    if (here.dream) dreaming(dt);
+    const { views, life, grid, axis, real } = here;
     const to = gloom();
     if (dark !== to) { dark += Math.sign(to - dark) * Math.min(Math.abs(to - dark), dt * 1.4); mood(); }
     life.step(dt, t);
     for (const p of life.folk) if (!p.away) p.view.tick(t, night);
     music.step();
     for (const v of views) {
-      v.tick(t, night);
-      if (v.place.def.live && !dead.has(v)) { try { v.place.def.live(v.parts, t, night, t - v.poked, v.place.def.trap ? trap.since() : life.inside(v.place.key, t)); } catch (e) { console.error(v.place.key, e); dead.add(v); } }
+      v.tick(t, night, real);
+      if (v.place.def.live && !dead.has(v)) { try { v.place.def.live(v.parts, t, night, t - v.poked, v.place.def.trap ? trap.since() : life.inside(v.place.key, t), real); } catch (e) { console.error(v.place.key, e); dead.add(v); } }
     }
     if (here === upstairs) {
       door?.view.tick(t, night);

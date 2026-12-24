@@ -9,7 +9,8 @@ export default {
     k.box('darkwood', [2.18, 1.66, 0.08], [0, 0.02, 0.04], { round: 0.03 });
     k.picture({
       size: [2.02, 1.5], at: [0, 0.1, 0.09],
-      draw(c, w, h) {
+      // real：真相。Liren 涂改的那些只在他的幻觉里
+      draw(c, w, h, t, night, real) {
         c.fillStyle = '#274a41';
         c.fillRect(0, 0, w, h);
         c.fillStyle = 'rgba(255,255,255,.05)';
@@ -21,10 +22,13 @@ export default {
         c.fillText('统治世界计划', w / 2, 25);
         c.fillRect(34, 31, w - 68, 2);
         c.textAlign = 'left';
-        font(14.5);
+        font(real ? 13 : 14.5);
         // 0 还没做，1 阿桄打的勾，2 Liren 偷偷用橘色粉笔打的勾
-        [['养章鱼宝宝', 1], ['唤醒缝合熊', 1], ['抓回三号', 2], ['霸占沙发', 2], ['统治世界', 0]].forEach(([text, done], i) => {
-          const y = 53 + i * 21;
+        const plans = real
+          ? [['养章鱼宝宝', 1], ['唤醒缝合熊', 1], ['控制 Liren 的脑', 1], ['抓回三号', 0], ['霸占沙发', 0], ['统治世界', 0]]
+          : [['养章鱼宝宝', 1], ['唤醒缝合熊', 1], ['抓回三号', 2], ['霸占沙发', 2], ['统治世界', 0]];
+        plans.forEach(([text, done], i) => {
+          const y = real ? 50 + i * 18 : 53 + i * 21;
           c.strokeStyle = '#f4f1e4';
           c.lineWidth = 1.8;
           c.strokeRect(13, y - 11, 11, 11);
@@ -46,6 +50,7 @@ export default {
         c.fillStyle = '#ff8a9a';
         font(13);
         c.fillText('← 我的', 106, 141);
+        if (real) return;
         // 「我的」被划掉，旁边改成 Liren 的
         c.strokeStyle = LIREN;
         c.lineWidth = 2.6;

@@ -54,7 +54,7 @@ let lamps = 0;
 export const freshLamps = () => { lamps = 0; };
 
 // shaded: false 时不会被影子盖暗（小人的脸要亮）
-// 返回 { object, parts, tick(t, night), setNight(on), glow(on) }
+// 返回 { object, parts, tick(t, night, real), setNight(on), glow(on) }
 export function toObject(kit, { shaded = true } = {}) {
   const object = new THREE.Group();
   const parts = {};
@@ -126,14 +126,14 @@ export function toObject(kit, { shaded = true } = {}) {
     object,
     parts,
     redraw() { for (const p of pictures) p.last = -Infinity; },
-    tick(t, night) {
+    tick(t, night, real) {
       for (const p of pictures) {
         if (p.last !== -Infinity && !(p.every && t - p.last >= p.every)) continue;
         p.last = t;
         const c = p.canvas.getContext('2d');
         c.save();
         c.scale(p.px, p.px);
-        try { p.draw(c, p.size[0] * 100, p.size[1] * 100, t, night); } catch (e) { console.warn('图画出错', e); p.every = 0; }
+        try { p.draw(c, p.size[0] * 100, p.size[1] * 100, t, night, real); } catch (e) { console.warn('图画出错', e); p.every = 0; }
         c.restore();
         p.tex.needsUpdate = true;
       }

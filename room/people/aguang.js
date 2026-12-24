@@ -107,7 +107,7 @@ export default {
   below: {
     at: [4.5, 6.3],
     look: { ...look, top: 'tee', topColor: LAB },
-    says: ['快成功了……', '这次一定不会爆炸', '今晚就霸占楼上的沙发', '三号！你给我回来！', '嘿嘿嘿，加一点点毒药'],
+    says: ['快成功了……', '这次一定不会爆炸', '今晚就霸占楼上的沙发', '三号！你给我回来！', '嘿嘿嘿，加一点点毒药', '嘘，Liren 还没醒', '他还以为自己赢了'],
     laugh: '哈哈哈哈哈！',
     sneak: undefined, // Liren 不在楼下，没有人可以戳
     wear({ head, body }) {

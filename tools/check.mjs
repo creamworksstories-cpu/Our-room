@@ -27,11 +27,11 @@ export function tryBuild(def) {
   (function walk(kit) {
     for (const p of kit.pictures) {
       if (!nums(p.size, 2)) throw new Error('picture 的 size 要写成 [宽, 高]');
-      for (const night of [false, true]) p.draw(fakeCanvas(), p.size[0] * 100, p.size[1] * 100, 1.5, night);
+      for (const night of [false, true]) for (const real of [false, true]) p.draw(fakeCanvas(), p.size[0] * 100, p.size[1] * 100, 1.5, night, real);
     }
     for (const [name, p] of Object.entries(kit.parts)) { parts[name] = fakePart(); walk(p); }
   })(k);
-  for (const t of [0, 1.5, 100]) for (const since of [Infinity, 0.5, 3]) def.live?.(parts, t, t > 1, since);
+  for (const t of [0, 1.5, 100]) for (const since of [Infinity, 0.5, 3]) for (const real of [false, true]) def.live?.(parts, t, t > 1, since, undefined, real);
   return k;
 }
 
@@ -56,6 +56,19 @@ export function checkGuest(def) {
   if (!short(def.hello)) throw new Error('要有 hello（冒出来时说的话），最多 24 个字');
   if (!Array.isArray(def.interviews) || !def.interviews.length) throw new Error('要有 interviews，写成 [{ hired: true, lines: [{ me }, { them }] }, ...]');
   for (const v of def.interviews) checkLines('interviews', v?.lines);
+}
+
+// 幻觉植入机：谁在做梦、谁植入的、说的话，还有做梦的人戴上头盔画不画得出来
+async function checkDream({ dream, work }) {
+  const people = files('people');
+  for (const key of ['who', 'by']) if (!people.some((p) => p.id === dream[key])) throw new Error(`dream.${key} 没有「${dream[key]}」这个人，要写 room/people/ 里的文件名`);
+  if (!work?.length) throw new Error('有 dream 就要写 work，植入幻觉的人才有地方站');
+  if (!nums(dream.at, 3)) throw new Error('dream.at 要写成 [左右, 高, 前后]');
+  for (const key of ['first', 'real', 'again']) if (!(num(dream[key]) && dream[key] >= 5)) throw new Error(`dream.${key} 是几秒后切换，至少 5 秒`);
+  for (const key of ['reveal', 'says', 'ouch']) if (!(Array.isArray(dream[key]) && dream[key].length && dream[key].every(short))) throw new Error(`dream.${key} 要写成 ['一句话', ...]，每句最多 24 个字`);
+  if (!short(dream.captions?.real) || !short(dream.captions?.dream)) throw new Error('dream.captions 要写 real 和 dream 两句，每句最多 24 个字');
+  const def = await load(people.find((p) => p.id === dream.who).file);
+  buildPerson({ ...def, wear(h) { def.wear?.(h); dream.wear?.(h); } });
 }
 
 // 一个人的一种样子：外观选得对不对、话有没有太长、画不画得出来
@@ -136,6 +149,7 @@ export async function check() {
         if (def.cage.at !== undefined && !nums(def.cage.at, 3)) throw new Error('cage.at 要写成 [左右, 高, 前后]');
         if ([def.cage.says ?? [], def.cage.ouch ?? [], def.cage.zapped ?? [], def.cage.charred ?? [], def.cage.revived ?? []].flat().some((s) => [...String(s)].length > 24)) throw new Error('cage 里的话每句最多 24 个字');
       }
+      if (def.dream) await checkDream(def);
       const k = tryBuild(def);
       const n = k.count();
       total += n * (1 + (def.more?.length ?? 0));

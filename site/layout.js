@@ -187,6 +187,21 @@ export function cageOf(placed, who) {
   return { ...p.def.cage, key: p.key, x: p.x + ox, y: p.y + oy, h: p.z + at[1], face: p.turn * DEG90 + (face * Math.PI) / 180 };
 }
 
+// 有人被植入幻觉（写了 dream 的东西）：同一层分成两个版本，没有就是 null
+// imagined 是他脑袋里看到的；truth 是真相：他坐在机器上，被关的人其实在外面，hides 里的东西根本没有
+export function dreamOf(placed) {
+  const m = placed.find((p) => !p.lost && p.def.dream);
+  if (!m) return null;
+  const { dream } = m.def;
+  const hides = dream.hides ?? [];
+  const change = (p, more) => ({ ...p, def: { ...p.def, ...more } });
+  return {
+    ...dream, hides, key: m.key,
+    imagined: placed.map((p) => (p === m ? change(p, { work: undefined }) : p)),
+    truth: placed.map((p) => (p === m ? change(p, { cage: { ...dream, sit: true } }) : hides.includes(p.id) ? change(p, { resets: undefined, work: undefined }) : p.def.cage ? change(p, { cage: undefined }) : p)),
+  };
+}
+
 // 每隔 every 秒电一次，一次 1.2 秒。没在电就是 null；bones 是看得到骨头的瞬间
 // 骨头一秒最多闪两下，免得刺眼
 export function shock(t, every) {

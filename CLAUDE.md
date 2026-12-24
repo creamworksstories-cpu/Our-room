@@ -52,6 +52,7 @@
 楼下还有一层：阿桄的邪恶实验室，点楼上的地窖口或按「下楼看」就到。那是阿桄的地方，别人没点名就不要动。
 - 设定在 `room/basement/room.js`，写法和楼上一样，多一个 `gloom`（开着灯也有多暗，0 到 1）。东西放 `room/basement/things/`，写法也一样，只是引入 kit 要写 `'../../../site/kit.js'`。
 - 颜色、地板和墙的花样、小人两层共用。培养舱的壳在 `room/basement/tank.js`。
+- **幻觉和真相**：阿桄被关在三号舱，其实是阿桄用「幻觉植入机」（`dream-machine.js`）在 Liren 脑袋里植入的画面。进来先看到幻觉，过一会儿露出真相（Liren 坐在机器上做梦，阿桄在外面），来回切换；点机器马上切换。改 Liren 那一版照旧改，它就是幻觉的内容。
 - 直接看地下室：http://localhost:8420/#basement 。
 
 ## 盟主厅
@@ -96,6 +97,7 @@ export default {
 | `stairs: true` | 点它就上楼或下楼。写房间的文件夹名就去那个房间：`'hall'` 去盟主厅，`'room'` 回客厅 |
 | `cheer: ['小菜一碟！', ...]` | 小人用完它以后说的话，和 `work` 一起用 |
 | `cage: { who: 'aguang', at: [左右, 高, 前后], face: 45, says: [...], ouch: [...] }` | 把 `who`（小人的文件名）关在里面，他会拍玻璃喊话，走不出来；被点到时喊 `ouch`。加 `zap: 5, zapped: [...]` 就每 5 秒被电一次，喊 `zapped`；再加 `burns: 3, charred: [...], revived: [...]` 就越电越黑，第 3 次烧焦，等人复原。只在这样东西所在的那一层有效，拿掉就放人。照抄 `tank-broken.js` |
+| `dream: { who: 'owner', by: 'aguang', hides: ['reset-button'], ... }` | 有人被植入幻觉：这一层分成幻觉和真相两个版本。真相里 `who` 坐在这样东西上，被 `cage` 关的人是自由的，`hides` 里的东西不见，`by` 站到 `work` 的位置大笑。`draw` 和 `live` 最后会多拿到 `real`（现在是不是真相）。一层只能有一个，照抄 `dream-machine.js` |
 | `resets: 'tank-broken', stand: [0, 0.8], call: '我来救你了～'` | 复原按钮：有人烧焦了，附近的小人会喊 `call`、走到 `stand` 去按。访客点它也有效。照抄 `reset-button.js` |
 | `live(parts, t, night, since)` | 每一帧执行。`t` 是秒，用来转动 `k.part` 做出的部分。`since` 是上次被点到（或小人用了它）以后过了几秒，没点过是 `Infinity`，用来做「一点就有反应」 |
 

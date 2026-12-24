@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Kit, shapes } from '../site/kit.js';
-import { placeAll, problems, walkMap, route, cellAt, nearestFree, seatsOf, jobsOf, cageOf, resetOf, shock, fry, inRoom } from '../site/layout.js';
+import { placeAll, problems, walkMap, route, cellAt, nearestFree, seatsOf, jobsOf, cageOf, resetOf, shock, fry, inRoom, dreamOf } from '../site/layout.js';
 import { check, checkGuest, checkTalk, tryBuild } from '../tools/check.mjs';
 import { readTune, readSong } from '../site/music.js';
 
@@ -112,6 +112,24 @@ test('复原按钮知道是谁的，也知道按的人站哪里', () => {
   assert.deepEqual([b.key, b.x, b.y, b.call], ['btn', 6.5, 2.5, '来了']);
   assert.ok(Math.abs(Math.abs(b.face) - Math.PI) < 1e-9); // 面向按钮
   assert.equal(resetOf(placed, 'other'), null);
+});
+
+test('有人被植入幻觉：幻觉里照旧关着人，真相里做梦的人坐在机器上', () => {
+  const placed = placeAll([
+    thing('tank', { at: [4, 0], size: [1, 1, 2], cage: { who: 'ming' } }),
+    thing('btn', { at: [6, 1], size: [1, 1, 1], resets: 'tank', stand: [0, 1], call: '来了' }),
+    thing('machine', { at: [6, 6], size: [2, 2, 2], work: [[0, 1.5]], dream: { who: 'mei', by: 'ming', at: [0, 0.3, 0], hides: ['btn'] } }),
+  ]);
+  const d = dreamOf(placed);
+  assert.equal(cageOf(d.imagined, 'ming').key, 'tank');
+  assert.equal(cageOf(d.imagined, 'mei'), null);
+  assert.equal(resetOf(d.imagined, 'tank').key, 'btn');
+  assert.deepEqual(jobsOf(d.imagined), []); // 做梦的人不会去碰机器
+  assert.equal(cageOf(d.truth, 'ming'), null);
+  assert.equal(cageOf(d.truth, 'mei').sit, true);
+  assert.equal(resetOf(d.truth, 'tank'), null);
+  assert.equal(jobsOf(d.truth)[0].of, 'machine');
+  assert.equal(dreamOf(placeAll([thing('cup', { at: [1, 1], size: [1, 1, 1] })])), null);
 });
 
 test('每种形状的尺寸和位置都对', () => {

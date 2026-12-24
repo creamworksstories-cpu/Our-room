@@ -30,6 +30,16 @@ body.below::after { opacity: 0; }
 #title h1 { margin: 0; font: 400 38px/1.15 var(--display); color: var(--pop); -webkit-text-stroke: 7px var(--paper); paint-order: stroke fill; }
 #title p { margin: 4px 0 0; font-size: 14px; font-weight: 600; }
 body:is(.night, .below) #title p { color: #fbeefd; }
+#truth { display: inline-block; margin-top: 8px; padding: 3px 13px; border-radius: 999px; background: #6d4a9c; color: #fff; font-size: 14px; font-weight: 700; }
+#truth.real { background: #9dff57; color: #1c2a14; }
+/* 幻觉和真相切换时，画面扭一下。只变颜色和形状，不忽明忽暗 */
+#view.shake { animation: shake .9s ease-in-out; }
+@keyframes shake {
+  0%, 100% { filter: none; transform: none; }
+  25% { filter: hue-rotate(70deg) saturate(1.5) blur(2px); transform: skewX(-2deg) scale(1.02); }
+  50% { filter: hue-rotate(170deg) saturate(1.8) blur(9px); transform: skewX(4deg) scale(1.06); }
+  75% { filter: hue-rotate(290deg) saturate(1.5) blur(2px); transform: skewX(-2deg) scale(1.02); }
+}
 
 button { font: 600 14px/1 var(--text); color: var(--ink); background: var(--paper); border: 2px solid var(--ink); border-radius: 999px; min-height: 40px; padding: 0 15px; cursor: pointer; white-space: nowrap; }
 button:hover { background: var(--bubble); }

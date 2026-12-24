@@ -34,7 +34,7 @@ export function moveIn(people, placed, room, still, use, guests = []) {
     // 被关起来的人：待在里面拍玻璃，手上的东西也被没收
     p.cage = cageOf(placed, p.id);
     if (p.cage) {
-      Object.assign(p, { x: p.cage.x, y: p.cage.y, h: p.cage.h, face: p.cage.face, want: p.cage.face, act: 'caged', def: { ...p.def, says: p.cage.says ?? p.def.says } });
+      Object.assign(p, { x: p.cage.x, y: p.cage.y, h: p.cage.h, face: p.cage.face, want: p.cage.face, act: p.cage.sit ? 'sit' : 'caged', def: { ...p.def, says: p.cage.says ?? p.def.says } });
       if (p.view.parts.held) p.view.parts.held.visible = false;
       Object.assign(p, { from: 0, fry: fry(0, 1), soot: 0, button: resetOf(placed, p.cage.key), skin: [] });
       // 会被烧黑的部分用自己的颜料，不影响别人。眼睛留着，黑漆漆的脸上才看得到他在眨眼
@@ -245,6 +245,7 @@ export function moveIn(people, placed, room, still, use, guests = []) {
 
   // 被关着的人：每隔几秒被电一次，越来越黑，最后烧焦，等人来按复原
   function suffer(p, dt, t) {
+    if (p.cage.sit) { p.act = 'sit'; return; } // 坐着做梦，什么都没发生
     const { zap, burns, zapped, charred } = p.cage;
     const was = p.fry;
     p.fry = zap && !still ? fry(t - p.from, zap, burns) : was;
@@ -311,9 +312,28 @@ export function moveIn(people, placed, room, still, use, guests = []) {
     for (const p of folk) {
       if (p.cage && p.button?.key === key) revive(p, t);
       if (p.cage?.key !== key || p.act === 'zap' || p.act === 'charred') continue;
-      Object.assign(p, { act: 'panic', until: t + 2.8 });
+      if (!p.cage.sit) Object.assign(p, { act: 'panic', until: t + 2.8 });
       say(p, p.cage.ouch && pick([p.cage.ouch].flat()), t);
     }
+  }
+
+  // 幻觉重新开始演：时间停过，所以从头来
+  function restart(t) {
+    for (const p of folk) {
+      Object.assign(p, { line: null, sayAt: t + rand(1, 5) });
+      if (p.cage) Object.assign(p, { from: t, helper: null });
+      else if (p.act !== 'walk') p.until = Math.min(p.until, t + rand(0.5, 2));
+    }
+  }
+  // 真相露出来：植入幻觉的人就站在机器旁边大笑
+  function reveal({ by, key, reveal }, t) {
+    restart(t);
+    const p = folk.find((q) => q.id === by);
+    const spot = jobs.find((j) => j.of === key);
+    if (!p || !spot) return;
+    Object.assign(p, { x: spot.x, y: spot.y, h: 0, path: [], goal: null, seat: null, face: Math.PI / 4, want: Math.PI / 4, act: still ? 'idle' : 'laugh', until: t + 4 });
+    say(p, pick(reveal), t);
+    p.hush = t + 4;
   }
 
   // 全部停下来，一起转头看着某个地方
@@ -405,7 +425,7 @@ export function moveIn(people, placed, room, still, use, guests = []) {
       if (p.act === 'cheer' && t > roster.feast + 7) p.act = 'sit';
       if (p.def.says?.length && t > p.sayAt && !p.stage) { p.line = pick(p.def.says); p.hush = t + 4.5; p.sayAt = t + rand(12, 24); }
       if (p.line && t > p.hush) p.line = null;
-      p.top = p.cage ? 2.4 : p.act === 'raise' || p.act === 'bow' ? 2.45 : p.def.tall ?? 1.62; // 说的话显示在多高
+      p.top = p.cage ? p.cage.tall ?? 2.4 : p.act === 'raise' || p.act === 'bow' ? 2.45 : p.def.tall ?? 1.62; // 说的话显示在多高
       const turn = Math.atan2(Math.sin((p.want ?? p.face) - p.face), Math.cos((p.want ?? p.face) - p.face));
       p.face += turn * Math.min(1, dt * 9);
       p.view.object.position.set(p.x, p.h, p.y);
@@ -415,6 +435,6 @@ export function moveIn(people, placed, room, still, use, guests = []) {
       if (p.def.live && !p.dead) { try { p.def.live(p.view.parts, t, p.act, dt); } catch (e) { console.error(p.id, e); p.dead = true; } }
     }
   }
-  return { folk, step, hold, aside, release, rattle, inside, tap };
+  return { folk, step, hold, aside, release, rattle, inside, tap, restart, reveal };
 }
 
