@@ -362,6 +362,11 @@ export function moveIn(people, placed, room, still, use, guests = []) {
     }
   }
 
+  // 大家一起欢呼：有空的人才跳
+  function cheer(line, t) {
+    for (const p of folk) if (!p.away && !p.cage && !p.scene && !p.stage && !stare && [...OPEN, 'laugh'].includes(p.act)) { Object.assign(p, { act: 'laugh', path: [], goal: null, until: t + 3 }); say(p, [...line].slice(0, 24).join(''), t); }
+  }
+
   function step(dt, t) {
     for (const p of folk) {
       if (p.away) continue;
@@ -421,7 +426,13 @@ export function moveIn(people, placed, room, still, use, guests = []) {
       } else if (p.act === 'raise' || p.act === 'bow') {
         hail(p, t);
       } else if (p.act === 'work') {
-        if (t > p.until) { Object.assign(p, { act: 'laugh', until: t + 3.2 }); say(p, pick(placed.find((q) => q.key === p.job)?.def.cheer ?? [p.def.laugh]), t); use(p.job); }
+        if (t > p.until) {
+          const { cheer = [p.def.laugh], sulk } = placed.find((q) => q.key === p.job)?.def ?? {};
+          const lost = sulk && Math.random() < 0.5; // 写了 sulk 的东西，一半机会玩输了气得跳起来
+          Object.assign(p, { act: lost ? 'ouch' : 'laugh', until: t + (lost ? 1.8 : 3.2) });
+          say(p, pick(lost ? sulk : cheer), t);
+          use(p.job);
+        }
       } else if (t > p.until) {
         if (p.act === 'wave') { p.act = 'idle'; p.until = t + rand(1, 3); } else if (!still) decide(p, t);
       }
@@ -438,6 +449,6 @@ export function moveIn(people, placed, room, still, use, guests = []) {
       if (p.def.live && !p.dead) { try { p.def.live(p.view.parts, t, p.act, dt); } catch (e) { console.error(p.id, e); p.dead = true; } }
     }
   }
-  return { folk, step, hold, aside, release, rattle, inside, tap, restart, reveal };
+  return { folk, step, hold, aside, release, rattle, inside, tap, restart, reveal, cheer };
 }
 

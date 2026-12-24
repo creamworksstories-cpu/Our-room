@@ -139,6 +139,8 @@ export async function check() {
       if (def.music !== undefined && !Array.isArray(def.music)) throw new Error('music 要写成 [一首歌, ...]');
       def.music?.forEach(readSong);
       if (def.stairs !== undefined && def.stairs !== true && !FLOORS.some((d) => floorId(d) === def.stairs)) throw new Error(`stairs 没有「${def.stairs}」这个房间，可以写 true 或 ${FLOORS.map(floorId).join('、')}`);
+      if (def.play !== undefined && def.play !== 'dodge') throw new Error('play 是点了要打开的小游戏，现在只有 dodge');
+      if (def.sulk !== undefined && !(Array.isArray(def.sulk) && def.sulk.length && def.sulk.every(short))) throw new Error("sulk 要写成 ['一句话', ...]，每句最多 24 个字");
       if (def.cheer !== undefined && !(Array.isArray(def.cheer) && def.cheer.length && def.cheer.every(short))) throw new Error("cheer 要写成 ['一句话', ...]，每句最多 24 个字");
       if (def.stand !== undefined && !nums(def.stand, 2)) throw new Error('stand 要写成 [左右, 前后]');
       if ([...(def.call ?? '')].length > 24) throw new Error('call 最多 24 个字');

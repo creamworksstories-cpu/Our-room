@@ -96,6 +96,8 @@ export default {
 | `work: [[左右, 前后]]` | 小人会走到这个位置，面向它忙一阵子再大笑，等于点了它一下。位置要在 `size` 外面，照抄 `workbench.js` |
 | `stairs: true` | 点它就上楼或下楼。写房间的文件夹名就去那个房间：`'hall'` 去盟主厅，`'room'` 回客厅 |
 | `cheer: ['小菜一碟！', ...]` | 小人用完它以后说的话，和 `work` 一起用 |
+| `sulk: ['又输了！', ...]` | 和 `cheer` 一起用：小人用完它，一半机会玩输了气得跳起来，说这里的话。照抄 `arcade.js` |
+| `play: 'dodge'` | 点它就打开小游戏「躲电击」。规则在 `site/dodge.js`，画面在 `site/arcade.js`，排行榜在 `site/scores.js` |
 | `cage: { who: 'aguang', at: [左右, 高, 前后], face: 45, says: [...], ouch: [...] }` | 把 `who`（小人的文件名）关在里面，他会拍玻璃喊话，走不出来；被点到时喊 `ouch`。加 `zap: 5, zapped: [...]` 就每 5 秒被电一次，喊 `zapped`；再加 `burns: 3, charred: [...], revived: [...]` 就越电越黑，第 3 次烧焦，等人复原。只在这样东西所在的那一层有效，拿掉就放人。照抄 `tank-broken.js` |
 | `dream: { who: 'owner', by: 'aguang', hides: ['reset-button'], ... }` | 有人被植入幻觉：这一层分成幻觉和真相两个版本。真相里 `who` 坐在这样东西上，被 `cage` 关的人是自由的，`hides` 里的东西不见，`by` 站到 `work` 的位置大笑。`draw` 和 `live` 最后会多拿到 `real`（现在是不是真相）。一层只能有一个，照抄 `dream-machine.js` |
 | `resets: 'tank-broken', stand: [0, 0.8], call: '我来救你了～'` | 复原按钮：有人烧焦了，附近的小人会喊 `call`、走到 `stand` 去按。访客点它也有效。照抄 `reset-button.js` |

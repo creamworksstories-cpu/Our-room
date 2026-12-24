@@ -103,6 +103,45 @@ body:has(.outside.front:not([hidden])) .outside-words .loud::after { left: -8px;
 .crossed { color: var(--quiet); background: linear-gradient(#d3273d, #d3273d) 0 55% / 0% 3px no-repeat; }
 .scrawl { display: block; margin-top: 3px; font: 400 19px/1.2 var(--display); color: #d3273d; transform: rotate(-3deg); transform-origin: 0 50%; }
 
+.arcade { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; padding: max(10px, env(safe-area-inset-top)) 10px max(10px, env(safe-area-inset-bottom)); background: rgba(18, 13, 34, .82); touch-action: none; -webkit-user-select: none; user-select: none; }
+.cabinet { width: min(430px, 100%); height: min(720px, 100%); display: flex; flex-direction: column; background: #5669cf; border: 3px solid var(--ink); border-radius: 22px; overflow: hidden; }
+.cabinet header { display: flex; align-items: center; justify-content: space-between; padding: 8px 10px 8px 18px; background: var(--pop); border-bottom: 3px solid var(--ink); }
+.cabinet h2 { margin: 0; font: 400 28px/1.1 var(--display); color: #ffe75e; -webkit-text-stroke: 5px var(--ink); paint-order: stroke fill; }
+.cabinet .x { font-size: 24px; width: 44px; height: 44px; padding: 0; }
+.cabinet .screen { position: relative; flex: 1; min-height: 0; margin: 10px 10px 0; border: 3px solid var(--ink); border-radius: 14px; overflow: hidden; background: #1b1733; }
+.cabinet canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+.cabinet .panel { position: absolute; inset: 0; overflow-y: auto; touch-action: pan-y; padding: 18px 18px 14px; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; color: #fffaf0; background: rgba(27, 23, 51, .86); }
+.panel p { margin: 0; }
+.panel .how { font-size: 17px; font-weight: 700; max-width: 18em; text-wrap: balance; }
+.panel .small { font-size: 14px; font-weight: 500; color: #cfd3f2; }
+.panel .title { font: 400 38px/1.15 var(--display); color: #ffd23e; }
+.panel .big { font-size: 26px; font-weight: 900; font-variant-numeric: tabular-nums; }
+.panel .hint { font-size: 12.5px; color: #b9b6d8; }
+.panel .go { min-height: 48px; padding: 0 34px; font-size: 18px; background: #ffe75e; }
+.panel .go:disabled { opacity: .6; }
+.panel .again { background: transparent; color: #fffaf0; border-color: #fffaf0; }
+.sign { width: 100%; max-width: 290px; display: flex; flex-direction: column; gap: 9px; align-items: stretch; }
+.sign input { font: 700 18px/1 var(--text); min-height: 46px; text-align: center; border: 2px solid var(--ink); border-radius: 12px; background: var(--paper); color: var(--ink); -webkit-user-select: text; user-select: text; }
+.faces { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.faces button { min-height: 44px; padding: 0; border-radius: 12px; background: var(--c); color: #fff; text-shadow: 0 1px 2px rgba(0, 0, 0, .55); }
+.faces button[aria-pressed="true"] { background: var(--c); outline: 3px solid #ffe75e; outline-offset: 1px; }
+.board { width: 100%; max-width: 310px; margin-top: 4px; }
+.tabs { display: flex; gap: 6px; justify-content: center; }
+.tabs button { min-height: 40px; }
+.board ol { list-style: none; margin: 8px 0 6px; padding: 0; text-align: left; }
+.board li { display: grid; grid-template-columns: 22px 26px 1fr auto; gap: 8px; align-items: center; padding: 5px 8px; border-radius: 9px; font-weight: 700; }
+.board li:nth-child(odd) { background: rgba(255, 255, 255, .07); }
+.board li.me { background: rgba(255, 231, 94, .24); }
+.board li b { color: #ffd23e; text-align: right; }
+.board li i { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font: 700 12px/1 var(--text); color: #fff; }
+.board li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.board li em { font-style: normal; font-variant-numeric: tabular-nums; }
+.board li.empty { display: block; text-align: center; background: none; color: #b9b6d8; font-weight: 500; }
+.pads { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 10px; transition: opacity .2s; }
+.pads.off { opacity: .35; pointer-events: none; }
+.pads button { min-height: 66px; font-size: 26px; border-radius: 16px; background: #ffe75e; touch-action: none; }
+.pads button:active { background: #ffc93e; }
+
 @media (max-width: 860px) {
   #title { left: 16px; top: max(14px, env(safe-area-inset-top)); }
   #title h1 { font-size: 30px; }

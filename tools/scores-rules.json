@@ -1,0 +1,22 @@
+{
+  "rules": {
+    ".read": false,
+    "dodge": {
+      "$board": {
+        ".read": "$board === 'all' || $board.matches(/^w[0-9]{4}$/)",
+        ".indexOn": ["s"],
+        "$play": {
+          ".write": "($board === 'all' || $board.matches(/^w[0-9]{4}$/)) && !data.exists() && newData.exists()",
+          ".validate": "newData.hasChildren(['p', 'n', 'f', 's', 'd', 't'])",
+          "p": { ".validate": "newData.isString() && newData.val().matches(/^[a-z0-9]{10}$/)" },
+          "n": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 16" },
+          "f": { ".validate": "newData.val() === 'aguang' || newData.val() === 'friend' || newData.val() === 'owner' || newData.val() === 'none'" },
+          "s": { ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() % 1 === 0 && newData.val() <= 100 + newData.parent().child('d').val() * 40 + 40" },
+          "d": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 3600" },
+          "t": { ".validate": "newData.val() === now" },
+          "$other": { ".validate": false }
+        }
+      }
+    }
+  }
+}

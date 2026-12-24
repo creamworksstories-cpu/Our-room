@@ -11,6 +11,7 @@ import { buildScare } from './button-scare.js';
 import { buildEscape } from './escape.js';
 import { buildLurker } from './lurker.js';
 import { buildSnow } from './snow.js';
+import { buildArcade } from './arcade.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
@@ -272,6 +273,7 @@ export async function start(manifest, base) {
     if (chosen?.kind === 'door' && night && ghost.open(t)) chosen = null;
     if (chosen?.place?.def.dream || chosen?.person?.cage?.sit) { chosen = null; turn(); } // 点机器，或点坐在上面做梦的人
     if (chosen?.place?.def.stairs) { const to = chosen.place.def.stairs; chosen = null; go(to === true ? undefined : to); }
+    if (chosen?.place?.def.play) { poke(chosen.view); chosen = null; card.remove(); arcade.open(); return; }
     card.remove();
     if (!chosen) return;
     chosen.view?.highlight(true);
@@ -545,6 +547,19 @@ export async function start(manifest, base) {
     },
   }, people.find((p) => p.id === basement?.dream?.who)?.def ?? {}, still);
 
+  // ---- 小游戏 ----
+  const arcade = buildArcade({
+    people, still,
+    sound: music.sound,
+    opened() { choose(null); music.hush(true); document.body.classList.add('playing'); },
+    closed() { music.hush(false); document.body.classList.remove('playing'); },
+    // 第一名换人了，客厅里的人一起欢呼
+    crowned(row, changed) {
+      for (const v of upstairs.views) if (v.place.def.play) v.redraw();
+      if (changed) upstairs.life.cheer(`${row.n} 是第一名！`, t);
+    },
+  });
+
   enter(floorOf(location.hash.slice(1)) ?? upstairs);
 
   // ---- 每一帧 ----
@@ -554,6 +569,7 @@ export async function start(manifest, base) {
   renderer.setAnimationLoop((now) => {
     const dt = Math.min(0.1, (now - before) / 1000);
     before = now;
+    if (arcade.busy()) return; // 玩游戏的时候，房间先停一下
     t += dt;
     if (ride) glide(dt);
     if (here.dream) dreaming(dt);
@@ -599,7 +615,7 @@ export async function start(manifest, base) {
   const watch = async () => {
     try {
       const m = await (await fetch(`manifest.json?t=${Date.now()}`, { cache: 'no-store' })).json();
-      if (m.rev && m.rev !== manifest.rev) {
+      if (m.rev && m.rev !== manifest.rev && !arcade.busy()) { // 正在玩就等玩完再更新
         $('note').textContent = '房间有新改动，正在更新…';
         $('note').hidden = false;
         setTimeout(() => location.reload(), 900);
