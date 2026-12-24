@@ -90,7 +90,7 @@ export function buildDoor(room) {
   return { view, s, paper, spot, fingers, leaf: view.parts.leaf, eyes: view.parts.eyes };
 }
 
-// 晚上隔一阵子敲一次门；有人来开，就 open()
+// 晚上隔一阵子敲一次门（只看得到门在抖，不出声）；有人来开，就 open()
 // stage：主程序给的镜头、小人、声音等。still：访客要求减少动态，就只有温和的部分
 export function haunt(door, stage, still) {
   const { renderer, life, sound, shut, bubble, whisper } = stage;
@@ -150,7 +150,6 @@ export function haunt(door, stage, still) {
       if (night && t > nextKnock) {
         knockAt = t;
         nextKnock = t + 22 + Math.random() * 14;
-        noise()?.knock();
         bubble('叩、叩、叩');
       }
       return;

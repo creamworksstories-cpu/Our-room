@@ -42,22 +42,6 @@ export function doorSound(ctx, to = ctx.destination) {
   const now = () => ctx.currentTime + 0.01;
 
   return {
-    // 叩、叩、叩
-    knock(at = now()) {
-      [0, 0.42, 0.84].forEach((s, i) => {
-        const v = bus(0.5 + i * 0.1, 0.7);
-        const [a, b, c] = [gain(0, v), gain(0, v), gain(0, v)];
-        shape(a, at + s, [[0, 0], [0.003, 1], [0.05, 0.3], [0.2, 0]]);
-        const o = tone('sine', 98, at + s, at + s + 0.22, a);
-        o.frequency.setValueAtTime(105, at + s);
-        o.frequency.exponentialRampToValueAtTime(50, at + s + 0.12);
-        shape(b, at + s, [[0, 0], [0.002, 0.9], [0.07, 0]]);
-        wind(at + s, at + s + 0.1, band('lowpass', 1100, 1, b));
-        shape(c, at + s, [[0, 0], [0.002, 7], [0.05, 0]]);
-        wind(at + s, at + s + 0.06, band('bandpass', 640, 7, c));
-      });
-    },
-
     // 灯灭：继电器「喀」一声
     lamp(i = 0, at = now()) {
       const v = calm(0.8, 1);
