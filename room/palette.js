@@ -8,6 +8,8 @@ export default {
   wood: '#c78a57', darkwood: '#8a5638', lightwood: '#e8bd86', cream: '#f8edd8', sand: '#e6cfa6',
   // 暖暗色：石头、亚麻、胡桃木、古铜、橄榄绿
   stone: '#c0ad99', linen: '#d3b996', walnut: '#5b3a29', bronze: '#a06f48', olive: '#756b3c',
+  // 地下实验室：生铁、毒药水、史莱姆
+  iron: '#4d4b60', toxic: '#9dff57', goo: '#4fc46a',
   // 植物
   leaf: '#4f9e4b', darkleaf: '#2f7550', soil: '#5b3d31', clay: '#cf7148',
   // 黑白灰

@@ -1,8 +1,8 @@
-// 展示网站：载入房间、镜头、点选、白天晚上。
+// 展示网站：载入房间、镜头、点选、白天晚上、上下楼。
 import * as THREE from 'three';
 import { Kit } from './kit.js';
 import { placeAll } from './layout.js';
-import { toObject, outlineDim } from './draw.js';
+import { toObject, outlineDim, freshLamps } from './draw.js';
 import { buildShell, buildGrid } from './shell.js';
 import { moveIn } from './life.js';
 import { playMusic } from './music.js';
@@ -33,8 +33,8 @@ export async function start(manifest, base) {
   const get = async (file) => (await import(new URL(file, base))).default;
   const getAll = async (list) => (await Promise.all(list.map((e) => get(e.file).then((def) => ({ ...e, def }), (err) => { console.error(e.file, err); broken.push(e.id); return null; })))).filter(Boolean);
 
-  const room = await get('room/room.js');
-  const [patterns, things, people] = await Promise.all([getAll(manifest.patterns), getAll(manifest.things), getAll(manifest.people)]);
+  const [room, cellar] = await Promise.all([get('room/room.js'), get('room/basement/room.js')]);
+  const [patterns, things, cellarThings, people] = await Promise.all([manifest.patterns, manifest.things, manifest.basement, manifest.people].map(getAll));
 
   // ---- 场景 ----
   const canvas = $('view');
@@ -62,48 +62,85 @@ export async function start(manifest, base) {
   sun.shadow.radius = 3;
   scene.add(sky, sun, sun.target);
 
-  const shell = buildShell(room, new Map(patterns.map((p) => [p.id, p.def])));
-  const grid = buildGrid(room);
-  scene.add(shell.root, grid);
-  const door = room.door && buildDoor(room);
-  if (door) scene.add(door.view.object);
-
-  // ---- 家具 ----
-  const records = new Map(manifest.things.map((t) => [t.id, t]));
-  const views = [];
-  for (const p of placeAll(things)) {
-    if (p.lost) { broken.push(p.id); continue; }
-    try {
-      const k = new Kit();
-      p.def.build(k);
-      const v = toObject(k);
-      v.object.position.set(p.x, p.z + (p.kind === 'wall' || p.kind === 'rug' ? 0 : 0.014), p.y);
-      v.object.rotation.y = (p.turn * Math.PI) / 2;
-      v.object.userData.pick = { kind: 'thing', place: p, view: v };
-      const top = p.kind === 'wall' ? p.z + p.def.size[1] : p.z + p.def.size[2];
-      views.push(Object.assign(v, { place: p, top }));
-      scene.add(v.object);
-    } catch (e) { console.error(p.id, e); broken.push(p.id); }
-  }
+  // ---- 楼层 ----
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const life = moveIn(people, placeAll(things), room, still);
-  for (const p of life.folk) { p.view.object.userData.pick = { kind: 'person', person: p, view: p.view }; scene.add(p.view.object); }
-  document.fonts?.addEventListener?.('loadingdone', () => { for (const v of views) v.redraw(); door?.view.redraw(); });
+  const labels = $('labels');
+  const looks = new Map(patterns.map((p) => [p.id, p.def]));
+  let t = 0; // 网页打开了几秒
+  const poke = (v) => { v.poked = t; }; // 东西被点到、或有人在用它，live 会知道
+
+  // 一层楼：壳、格子、东西和人。没在看的那层整个藏起来，也不会动
+  function buildFloor(room, things, people, list) {
+    const root = new THREE.Group();
+    const shell = buildShell(room, looks);
+    const grid = buildGrid(room);
+    root.add(shell.root, grid);
+    freshLamps();
+    const placed = placeAll(things);
+    const views = [];
+    for (const p of placed) {
+      if (p.lost) { broken.push(p.id); continue; }
+      try {
+        const k = new Kit();
+        p.def.build(k);
+        const v = toObject(k);
+        v.object.position.set(p.x, p.z + (p.kind === 'wall' || p.kind === 'rug' ? 0 : 0.014), p.y);
+        v.object.rotation.y = (p.turn * Math.PI) / 2;
+        v.object.userData.pick = { kind: 'thing', place: p, view: v };
+        const top = p.kind === 'wall' ? p.z + p.def.size[1] : p.z + p.def.size[2];
+        views.push(Object.assign(v, { place: p, top, poked: -Infinity }));
+        root.add(v.object);
+      } catch (e) { console.error(p.id, e); broken.push(p.id); }
+    }
+    const life = moveIn(people, placed, room, still, (key) => poke(views.find((v) => v.place.key === key)));
+    const layer = el('div', 'layer');
+    for (const p of life.folk) {
+      p.view.object.userData.pick = { kind: 'person', person: p, view: p.view };
+      root.add(p.view.object);
+      p.tag = el('div', 'name', p.def.name);
+      p.say = el('div', 'say');
+      p.say.hidden = true;
+      layer.append(p.tag, p.say);
+    }
+    const [W, D] = room.size;
+    const axis = [];
+    for (let x = 0; x < W; x++) axis.push([el('div', 'axis', `${x}`), x + 0.5, D + 0.25]);
+    for (let y = 0; y < D; y++) axis.push([el('div', 'axis', `${y}`), W + 0.25, y + 0.5]);
+    root.visible = false;
+    layer.hidden = true;
+    scene.add(root);
+    labels.append(layer);
+    return {
+      room, root, shell, grid, views, life, layer, axis,
+      records: new Map(list.map((t) => [t.id, t])),
+      singers: views.map((v) => v.place).filter((p) => p.def.music),
+      count: `${things.length} 样东西，${people.length} 个人住`,
+      bounds: { x0: -D * Q - 0.4, x1: W * Q + 0.4, y0: flatten(W, -0.6, D)[1], y1: room.height * UP[1] + 0.3 },
+    };
+  }
+  const upstairs = buildFloor(room, things, people, manifest.things);
+  // 写了 below 的人，楼下也看得到他，below 里的写法会换掉原来的
+  const basement = buildFloor(cellar, cellarThings, people.filter((p) => p.def.below).map((p) => ({ ...p, def: { ...p.def, ...p.def.below } })), manifest.basement);
+  let here = upstairs; // 现在看的这一层
+  const door = room.door && buildDoor(room);
+  if (door) upstairs.root.add(door.view.object);
+  document.fonts?.addEventListener?.('loadingdone', () => { for (const v of [...upstairs.views, ...basement.views]) v.redraw(); door?.view.redraw(); });
 
   // ---- 镜头 ----
   const view = { x: 0, y: 0, zoom: 40 };
   let size = [0, 0];
   let touched = false;
+  let rise = 0; // 上下楼的时候，镜头离原来的高度多远
   let ghost = null; // 门后面的东西，下面才准备好
-  const hy = room.height * UP[1] + 0.3;
-  const bounds = { x0: -D * Q - 0.4, x1: W * Q + 0.4, y0: flatten(W, -0.6, D)[1], y1: hy };
   const fitZoom = () => {
+    const { bounds } = here;
     const wide = size[0] > 860;
     const pad = wide ? { l: 24, r: 330, t: 40, b: 60 } : { l: 6, r: 6, t: 84, b: 130 };
     const [aw, ah] = [size[0] - pad.l - pad.r, size[1] - pad.t - pad.b];
     return { zoom: Math.min(aw / (bounds.x1 - bounds.x0), ah / (bounds.y1 - bounds.y0)), dx: (pad.r - pad.l) / 2, dy: (pad.b - pad.t) / 2 };
   };
   function fit() {
+    const { bounds } = here;
     const f = fitZoom();
     view.zoom = f.zoom;
     view.x = (bounds.x0 + bounds.x1) / 2 + f.dx / f.zoom;
@@ -112,16 +149,17 @@ export async function start(manifest, base) {
     aim();
   }
   function aim() {
+    const { bounds } = here;
     view.x = Math.min(bounds.x1 + 3, Math.max(bounds.x0 - 3, view.x));
     view.y = Math.min(bounds.y1 + 3, Math.max(bounds.y0 - 3, view.y));
     const [hw, hh] = [size[0] / 2 / view.zoom, size[1] / 2 / view.zoom];
     camera.left = view.x - hw - camAt[0];
     camera.right = view.x + hw - camAt[0];
-    camera.top = view.y + hh - camAt[1];
-    camera.bottom = view.y - hh - camAt[1];
+    camera.top = view.y + rise + hh - camAt[1];
+    camera.bottom = view.y + rise - hh - camAt[1];
     camera.updateProjectionMatrix();
   }
-  const toScreen = (x, y, z) => { const [a, b] = flatten(x, y, z); return [size[0] / 2 + (a - view.x) * view.zoom, size[1] / 2 - (b - view.y) * view.zoom]; };
+  const toScreen = (x, y, z) => { const [a, b] = flatten(x, y, z); return [size[0] / 2 + (a - view.x) * view.zoom, size[1] / 2 - (b - view.y - rise) * view.zoom]; };
   function zoomAt(px, py, k) {
     const min = fitZoom().zoom * 0.7;
     const next = Math.min(260, Math.max(min, view.zoom * k));
@@ -142,15 +180,13 @@ export async function start(manifest, base) {
   resize();
 
   // ---- 点选 ----
-  let t = 0; // 网页打开了几秒
   const ray = new THREE.Raycaster();
-  const labels = $('labels');
   const card = el('div', 'card');
   let chosen = null;
   function hit(px, py) {
     ray.setFromCamera(new THREE.Vector2((px / size[0]) * 2 - 1, 1 - (py / size[1]) * 2), camera);
-    for (const h of ray.intersectObjects(scene.children, true)) {
-      if (h.object === shell.floor) return grid.visible ? { kind: 'tile', x: Math.floor(h.point.x), y: Math.floor(h.point.z) } : null;
+    for (const h of ray.intersectObject(here.root, true)) {
+      if (h.object === here.shell.floor) return here.grid.visible ? { kind: 'tile', x: Math.floor(h.point.x), y: Math.floor(h.point.z) } : null;
       for (let o = h.object; o; o = o.parent) if (o.userData.pick) return o.userData.pick;
     }
     return null;
@@ -160,13 +196,15 @@ export async function start(manifest, base) {
     chosen?.view?.highlight(false);
     chosen = p && !same(p, chosen) ? p : null;
     if (chosen?.kind === 'door' && night && ghost.open(t)) chosen = null;
+    if (chosen?.place?.def.stairs) { chosen = null; go(); }
     card.remove();
     if (!chosen) return;
     chosen.view?.highlight(true);
+    if (chosen.kind === 'thing') poke(chosen.view);
     card.replaceChildren();
     const row = (t) => card.append(el('span', '', t));
     if (chosen.kind === 'tile') {
-      card.append(el('b', '', `第 [${chosen.x}, ${chosen.y}] 格`));
+      card.append(el('b', '', `${here === basement ? '地下室' : ''}第 [${chosen.x}, ${chosen.y}] 格`));
       row('空的，可以叫 Claude 放东西在这里');
     } else if (chosen.kind === 'door') {
       card.append(el('b', '', '门'));
@@ -176,13 +214,13 @@ export async function start(manifest, base) {
       row('住在这里');
     } else {
       const { place } = chosen;
-      const r = records.get(place.id) ?? {};
+      const r = here.records.get(place.id) ?? {};
       card.append(el('b', '', place.def.name));
       if (r.added) row(`${r.added.who} 加的，${ago(r.added.when)}`);
       if (r.changed && r.changed.when !== r.added?.when) row(`${r.changed.who} 改过，${ago(r.changed.when)}`);
       if (place.def.music) row('镜头靠近就听得到音乐');
       if (!r.added && !r.changed && manifest.local) row('还没上线，只有这台电脑看得到');
-      if (grid.visible) row(place.kind === 'wall' ? `${place.wall === 'left' ? '左' : '右'}墙第 ${place.rect.x0} 格，离地 ${place.rect.y0}` : place.kind === 'on' ? `放在「${views.find((v) => v.place.key === place.on)?.place.def.name}」上` : `从第 [${place.rect.x0}, ${place.rect.y0}] 格开始`);
+      if (here.grid.visible) row(place.kind === 'wall' ? `${place.wall === 'left' ? '左' : '右'}墙第 ${place.rect.x0} 格，离地 ${place.rect.y0}` : place.kind === 'on' ? `放在「${here.views.find((v) => v.place.key === place.on)?.place.def.name}」上` : `从第 [${place.rect.x0}, ${place.rect.y0}] 格开始`);
     }
     labels.append(card);
   }
@@ -228,12 +266,13 @@ export async function start(manifest, base) {
   // ---- 按钮 ----
   const hour = new Date().getHours() + new Date().getMinutes() / 60;
   let night = hour < 6.5 || hour >= 18.75;
-  let dark = night ? 1 : 0;
+  const gloom = () => (night ? 1 : here.room.gloom ?? 0); // 现在该有多暗
+  let dark = gloom();
   function light() {
     document.body.classList.toggle('night', night);
     $('b-night').setAttribute('aria-pressed', night);
     $('b-night').textContent = night ? '开灯看' : '关灯看';
-    for (const v of views) v.redraw();
+    for (const v of here.views) v.redraw();
   }
   function mood() {
     sky.color.lerpColors(new THREE.Color('#fff6e6'), new THREE.Color('#8d8be0'), dark);
@@ -242,19 +281,17 @@ export async function start(manifest, base) {
     sun.color.lerpColors(new THREE.Color('#fff3d8'), new THREE.Color('#8fa0ff'), dark);
     sun.intensity = 2.1 - dark * 1.6;
     outlineDim(1 - dark * 0.45);
-    for (const v of views) v.setNight(dark > 0.5, dark);
+    for (const v of here.views) v.setNight(dark > 0.5, dark);
   }
-  light();
-  mood();
   $('b-night').onclick = () => { document.body.classList.add('ready'); night = !night; light(); };
 
-  const axis = [];
-  for (let x = 0; x < W; x++) axis.push([el('div', 'axis', `${x}`), x + 0.5, D + 0.25]);
-  for (let y = 0; y < D; y++) axis.push([el('div', 'axis', `${y}`), W + 0.25, y + 0.5]);
   $('b-grid').onclick = () => {
-    grid.visible = !grid.visible;
-    $('b-grid').setAttribute('aria-pressed', grid.visible);
-    for (const [e] of axis) if (grid.visible) labels.append(e); else e.remove();
+    const on = !here.grid.visible;
+    $('b-grid').setAttribute('aria-pressed', on);
+    for (const f of [upstairs, basement]) {
+      f.grid.visible = on;
+      for (const [e] of f.axis) if (on) f.layer.append(e); else e.remove();
+    }
     choose(null);
   };
   $('b-in').onclick = () => zoomAt(size[0] / 2, size[1] / 2, 1.35);
@@ -263,19 +300,58 @@ export async function start(manifest, base) {
   const openNews = (on) => { $('news').classList.toggle('open', on); $('b-news').setAttribute('aria-expanded', on); };
   $('b-news').onclick = () => openNews(!$('news').classList.contains('open'));
 
+  // ---- 上下楼 ----
+  const RIDE = 0.5; // 离开一层要几秒
+  let ride = null;
+  function enter(floor) {
+    here.root.visible = false;
+    here.layer.hidden = true;
+    here = floor;
+    here.root.visible = true;
+    here.layer.hidden = false;
+    const below = here === basement;
+    document.body.classList.toggle('below', below);
+    $('b-floor').textContent = below ? '上楼看' : '下楼看';
+    $('title').querySelector('h1').textContent = here.room.name;
+    $('title').querySelector('p').textContent = here.count;
+    history.replaceState(null, '', below ? '#basement' : location.pathname + location.search); // 重新整理后还在同一层
+    dark = gloom();
+    light();
+    mood();
+    fit();
+  }
+  function go() {
+    if (ride || ghost?.playing()) return;
+    document.body.classList.add('ready');
+    choose(null);
+    const to = here === upstairs ? basement : upstairs;
+    if (still) enter(to); else ride = { to, t: 0, way: to === basement ? -1 : 1 };
+  }
+  // 镜头往下沉，换一层，再从上面落进来；上楼反过来
+  function glide(dt) {
+    ride.t += dt / RIDE;
+    if (ride.t >= 1 && here !== ride.to) enter(ride.to);
+    const far = (size[1] / view.zoom) * ride.way;
+    rise = ride.t < 1 ? far * ride.t ** 2 : -far * Math.max(0, 2 - ride.t) ** 2;
+    if (ride.t >= 2) ride = null;
+    aim();
+  }
+  $('b-floor').onclick = go;
+
   // ---- 音乐 ----
   // 对着它、又拉得够近才听得到；看全部的时候是安静的
   const near = (p) => {
+    if (!here.singers.includes(p)) return 0;
     const [x, y] = flatten(p.x, p.z + 1, p.y);
     const far = Math.hypot(x - view.x, y - view.y, Math.min(...size) / 2 / view.zoom);
     return Math.max(0, Math.min(1, (5.5 - far) / 3));
   };
-  const singers = views.map((v) => v.place).filter((p) => p.def.music);
+  const singers = [...upstairs.singers, ...basement.singers];
   const music = playMusic(singers, near, () => { $('b-music').textContent = music.wanted() ? '关音乐' : '开音乐'; });
   $('b-music').hidden = !singers.length;
   $('b-music').onclick = () => {
     if (!music.toggle() || singers.some((p) => near(p))) return;
-    $('note').textContent = `拉近${singers[0].def.name}就听得到`;
+    $('note').textContent = `拉近${(here.singers[0] ?? singers[0]).def.name}就听得到`;
     $('note').hidden = false;
     setTimeout(() => { $('note').hidden = true; }, 3000);
   };
@@ -284,15 +360,12 @@ export async function start(manifest, base) {
 
   // ---- 文字 ----
   document.title = room.name;
-  $('title').querySelector('h1').textContent = room.name;
-  $('title').querySelector('p').textContent = `${things.length} 样东西，${people.length} 个人住`;
   const list = $('news').querySelector('ol');
   for (const c of manifest.changes) { const li = el('li', '', c.what); li.append(el('small', '', `${c.who}，${ago(c.when)}`)); list.append(li); }
   if (!manifest.changes.length) list.append(el('li', 'empty', '还没有改动记录。上线以后，谁改了什么会列在这里。'));
   if (broken.length) { $('broken').hidden = false; $('broken').textContent = `有 ${broken.length} 样东西坏了，没显示出来：${broken.join('、')}`; }
   for (const id of ['title', 'news', 'tools']) $(id).hidden = false;
 
-  for (const p of life.folk) { p.tag = el('div', 'name', p.def.name); p.say = el('div', 'say'); p.say.hidden = true; labels.append(p.tag, p.say); }
   const put = (e, x, y, bottom) => {
     let left = x - e.offsetWidth / 2;
     if (bottom) { const c = Math.max(8, Math.min(size[0] - e.offsetWidth - 8, left)); e.style.setProperty('--tail', `${Math.max(-e.offsetWidth / 2 + 18, Math.min(e.offsetWidth / 2 - 18, left - c))}px`); left = c; }
@@ -304,7 +377,7 @@ export async function start(manifest, base) {
     const tap = el('div', 'say');
     const words = $('whisper');
     ghost = haunt(door, {
-      renderer, life, toScreen,
+      renderer, life: upstairs.life, toScreen,
       sound: music.sound,
       zoom: () => view.zoom,
       // 没给位置就回传现在的镜头；给了 to 就从 from 往那里靠近 k
@@ -322,12 +395,14 @@ export async function start(manifest, base) {
         return { ...view, touched };
       },
       shut(on) { choose(null); music.hush(on); document.body.classList.toggle('hush', on); },
-      bubble(text) { if (text) { tap.textContent = text; labels.append(tap); } else tap.remove(); },
+      bubble(text) { if (text) { tap.textContent = text; upstairs.layer.append(tap); } else tap.remove(); },
       whisper(text) { words.hidden = !text; words.textContent = text ?? ''; },
     }, still);
     ghost.resize(...size);
     ghost.tap = tap;
   }
+
+  enter(location.hash === '#basement' ? basement : upstairs);
 
   // ---- 每一帧 ----
   let before = performance.now();
@@ -336,16 +411,20 @@ export async function start(manifest, base) {
     const dt = Math.min(0.1, (now - before) / 1000);
     before = now;
     t += dt;
-    const to = night ? 1 : 0;
+    if (ride) glide(dt);
+    const { views, life, grid, axis } = here;
+    const to = gloom();
     if (dark !== to) { dark += Math.sign(to - dark) * Math.min(Math.abs(to - dark), dt * 1.4); mood(); }
     life.step(dt, t);
     music.step();
     for (const v of views) {
       v.tick(t, night);
-      if (v.place.def.live && !dead.has(v)) { try { v.place.def.live(v.parts, t, night); } catch (e) { console.error(v.place.key, e); dead.add(v); } }
+      if (v.place.def.live && !dead.has(v)) { try { v.place.def.live(v.parts, t, night, t - v.poked); } catch (e) { console.error(v.place.key, e); dead.add(v); } }
     }
-    door?.view.tick(t, night);
-    ghost?.step(dt, t, night);
+    if (here === upstairs) {
+      door?.view.tick(t, night);
+      ghost?.step(dt, t, night);
+    }
     renderer.render(scene, camera);
     ghost?.draw();
     for (const p of life.folk) {

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Kit, shapes } from '../site/kit.js';
-import { placeAll, problems, walkMap, route, cellAt, nearestFree, seatsOf } from '../site/layout.js';
+import { placeAll, problems, walkMap, route, cellAt, nearestFree, seatsOf, jobsOf } from '../site/layout.js';
 import { check, tryBuild } from '../tools/check.mjs';
 import { readTune, readSong } from '../site/music.js';
 
@@ -9,9 +9,11 @@ const room = { size: [10, 10], height: 4, door: { wall: 'left', at: 7.6 } };
 const thing = (id, def) => ({ id, def: { name: id, build() {}, ...def } });
 const issues = (...t) => problems(placeAll(t), room);
 
-test('现在的房间没有问题', async () => {
+test('楼上和地下室都没有问题', async () => {
   const r = await check();
   assert.deepEqual(r.bad, []);
+  assert.deepEqual(r.floors.map((f) => f.dir), ['room', 'room/basement']);
+  for (const f of r.floors) assert.ok(f.placed.length > 0, f.dir);
 });
 
 test('重叠会被发现，刚好贴着不算', () => {
@@ -61,6 +63,14 @@ test('座位上放了东西就不能坐', () => {
   const cat = thing('cat', { on: 'sofa', at: [0.4, 0], size: [0.5, 0.5, 0.5] });
   assert.equal(seatsOf(placeAll([sofa])).length, 2);
   assert.deepEqual(seatsOf(placeAll([sofa, cat])).map((s) => s.key), ['sofa:0']);
+});
+
+test('做事的位置跟着东西转，而且面向它', () => {
+  const at = (turn) => jobsOf(placeAll([thing('lab', { at: [4, 4], size: [2, 2, 1], turn, work: [[0, 1.5]] })]))[0];
+  const near = (a, b) => assert.ok(a.every((v, i) => Math.abs(v - b[i]) < 1e-9), `${a} 应该是 ${b}`);
+  near([at(0).x, at(0).y], [5, 6.5]);
+  near([at(1).x, at(1).y], [6.5, 5]);
+  for (const j of [at(0), at(1)]) near([j.x + Math.sin(j.face) * 1.5, j.y + Math.cos(j.face) * 1.5], [5, 5]);
 });
 
 test('每种形状的尺寸和位置都对', () => {

@@ -122,6 +122,7 @@ test('两个人一起改', async (t) => {
     const by = Object.fromEntries(m.things.map((x) => [x.id, x]));
     assert.equal(by.dog.added.who, '阿明');
     assert.equal(by.cat.added.who, 'mei');
+    assert.ok(m.basement.every((x) => readFileSync(join(a, 'dist', m.base, x.file), 'utf8').length > 0));
     assert.equal(m.changes[0].what, '加了一口锅');
     assert.doesNotMatch(raw, /@/);
     assert.ok(readFileSync(join(a, 'dist', m.base, 'site/main.js'), 'utf8').length > 0);

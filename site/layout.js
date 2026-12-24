@@ -164,6 +164,14 @@ export function route(m, a, b) {
   return path;
 }
 
+// 所有能做事的位置：写了 work 的东西，小人会走过去，面向它忙一阵子
+export function jobsOf(placed) {
+  return placed.filter((p) => !p.lost && p.kind === 'floor').flatMap((p) => (p.def.work ?? []).map((w, i) => {
+    const [ox, oy] = rotate(w[0], w[1], p.turn);
+    return { key: `${p.key}/${i}`, of: p.key, x: p.x + ox, y: p.y + oy, face: Math.atan2(-ox, -oy) };
+  }));
+}
+
 // 所有能坐的位置
 export function seatsOf(placed) {
   const out = [];

@@ -1,10 +1,10 @@
 // 上线前的检查：每样东西能不能画出来、有没有超出自己写的尺寸、有没有重叠。
 import { fileURLToPath } from 'node:url';
 import { Kit, hex } from '../site/kit.js';
-import { placeAll, problems, walkMap, nearestFree, route, seatsOf, cellAt } from '../site/layout.js';
+import { placeAll, problems, walkMap, nearestFree, route, seatsOf, jobsOf, cellAt } from '../site/layout.js';
 import { OPTIONS, buildPerson } from '../site/person.js';
 import { readSong } from '../site/music.js';
-import { files, load } from './scan.mjs';
+import { FLOORS, files, load } from './scan.mjs';
 
 const MAX_POINTS = 20000;
 const num = (v) => typeof v === 'number' && Number.isFinite(v);
@@ -29,7 +29,7 @@ export function tryBuild(def) {
     }
     for (const [name, p] of Object.entries(kit.parts)) { parts[name] = fakePart(); walk(p); }
   })(k);
-  for (const t of [0, 1.5, 100]) def.live?.(parts, t, t > 1);
+  for (const t of [0, 1.5, 100]) for (const since of [Infinity, 0.5, 3]) def.live?.(parts, t, t > 1, since);
   return k;
 }
 
@@ -37,25 +37,32 @@ export async function check() {
   const bad = [];
   const warn = [];
   const say = (file, msg) => bad.push(`${file}：${msg}`);
-  const room = await load('room/room.js').catch((e) => { say('room/room.js', `打不开，${e.message}`); return null; });
-  const out = { bad, warn, room, placed: [], things: [], people: [] };
-  if (!room) return out;
-  if (!nums(room.size, 2) || room.size.some((n) => n < 4 || n > 30) || !num(room.height)) { say('room/room.js', 'size 要写成 [宽, 深]，每边 4 到 30 格，height 是数字'); return out; }
+  const out = { bad, warn, floors: [], things: [], people: [] };
+  for (const dir of FLOORS) {
+    const file = `${dir}/room.js`;
+    const room = await load(file).catch((e) => { say(file, `打不开，${e.message}`); return null; });
+    if (!room) continue;
+    if (!nums(room.size, 2) || room.size.some((n) => n < 4 || n > 30) || !num(room.height)) say(file, 'size 要写成 [宽, 深]，每边 4 到 30 格，height 是数字');
+    else out.floors.push({ dir, file, room, placed: [], things: [] });
+  }
+  if (bad.length) return out;
 
   const patterns = new Map();
   for (const { id, file } of files('patterns')) {
     try {
       const p = await load(file);
       if (!p?.name || !['floor', 'wall'].includes(p.for)) throw new Error("要有 name，for 写 'floor' 或 'wall'");
-      p.draw(fakeCanvas(), 100, p.for === 'wall' ? room.height * 100 : 1, 1);
+      p.draw(fakeCanvas(), 100, p.for === 'wall' ? 400 : 1, 1);
       patterns.set(id, p.for);
     } catch (e) { say(file, e.message); }
   }
-  const need = [['floor', room.floor], ...(room.areas ?? []).map((a) => ['floor', a.pattern]), ['wall', room.walls?.left], ['wall', room.walls?.right]];
-  for (const [kind, id] of need) if (patterns.get(id) !== kind) say('room/room.js', `没有「${id}」这种${kind === 'floor' ? '地板' : '墙纸'}`);
+  for (const { room, file } of out.floors) {
+    const need = [['floor', room.floor], ...(room.areas ?? []).map((a) => ['floor', a.pattern]), ['wall', room.walls?.left], ['wall', room.walls?.right]];
+    for (const [kind, id] of need) if (patterns.get(id) !== kind) say(file, `没有「${id}」这种${kind === 'floor' ? '地板' : '墙纸'}`);
+  }
 
   let total = 0;
-  for (const { id, file, okName } of files('things')) {
+  for (const [floor, { id, file, okName }] of out.floors.flatMap((floor) => files('things', floor.dir).map((f) => [floor, f]))) {
     if (!okName) say(file, '文件名只能用小写英文、数字和 -');
     try {
       const def = await load(file);
@@ -63,6 +70,7 @@ export async function check() {
       if (!nums(def.size, 3) || def.size.some((n) => n <= 0)) throw new Error(def.wall ? 'size 要写成 [宽, 高, 突出墙面]' : 'size 要写成 [宽, 深, 高]');
       for (const s of [def, ...(def.more ?? [])]) if (!nums(s.at, 2)) throw new Error('at 要写成 [数字, 数字]');
       for (const s of def.seats ?? []) if (!nums(s, 3)) throw new Error('seats 每个位置要写成 [左右, 高, 前后]');
+      for (const s of def.work ?? []) if (!nums(s, 2)) throw new Error('work 每个位置要写成 [左右, 前后]');
       if (def.wall && !['left', 'right'].includes(def.wall)) throw new Error("wall 写 'left' 或 'right'");
       if (typeof def.build !== 'function') throw new Error('要有 build(k)');
       if (def.music !== undefined && !Array.isArray(def.music)) throw new Error('music 要写成 [一首歌, ...]');
@@ -84,15 +92,18 @@ export async function check() {
       if (b.min[2] < zMin - T || b.max[2] > zMax + T) over.push(`前后画到 ${b.min[2].toFixed(2)} ~ ${b.max[2].toFixed(2)}，应在 ${zMin} ~ ${zMax} 内`);
       if (b.min[1] < -T || b.max[1] > h + T) over.push(`上下画到 ${b.min[1].toFixed(2)} ~ ${b.max[1].toFixed(2)}，应在 0 ~ ${h} 内`);
       if (over.length) throw new Error(`画出来的样子超出 size：${over.join('；')}`);
+      floor.things.push({ id, def });
       out.things.push({ id, def });
     } catch (e) { say(file, e.message); }
   }
   if (total > 500000) warn.push(`房间里的东西加起来很复杂了（${total} 个点），旧手机可能会卡`);
 
-  out.placed = placeAll(out.things);
-  bad.push(...problems(out.placed, room));
+  for (const floor of out.floors) {
+    floor.placed = placeAll(floor.things);
+    bad.push(...problems(floor.placed, floor.room));
+    floor.map = walkMap(floor.placed, floor.room);
+  }
 
-  const map = walkMap(out.placed, room);
   for (const { id, file, okName } of files('people')) {
     if (!okName) say(file, '文件名只能用小写英文、数字和 -');
     try {
@@ -100,27 +111,30 @@ export async function check() {
       if (!def?.name) throw new Error('要有 name');
       if (def.git !== undefined && !Array.isArray(def.git)) throw new Error("git 要写成 ['名字']");
       if ((def.git ?? []).some((g) => String(g).includes('@'))) throw new Error('git 里不要写邮箱，仓库是公开的，写 Git 名字就好');
-      for (const [key, opts] of Object.entries(OPTIONS)) {
-        const v = def.look?.[key];
-        if (v !== undefined && !Object.hasOwn(opts, v)) throw new Error(`look.${key} 没有「${v}」，可以用：${Object.keys(opts).join('、')}`);
+      for (const one of [def, ...(def.below ? [{ ...def, ...def.below }] : [])]) { // 楼上的样子、楼下的样子
+        for (const [key, opts] of Object.entries(OPTIONS)) {
+          const v = one.look?.[key];
+          if (v !== undefined && !Object.hasOwn(opts, v)) throw new Error(`look.${key} 没有「${v}」，可以用：${Object.keys(opts).join('、')}`);
+        }
+        for (const [key, v] of Object.entries(one.look ?? {})) if (/color$|skin/i.test(key)) hex(v);
+        if ([...(one.says ?? []), one.laugh ?? ''].some((s) => [...String(s)].length > 24)) throw new Error('says 每句最多 24 个字');
+        const k = buildPerson(one);
+        if (k.count() > MAX_POINTS) throw new Error('小人太复杂了');
+        if (one.at && !nums(one.at, 2)) throw new Error('at 要写成 [数字, 数字]');
       }
-      for (const [key, v] of Object.entries(def.look ?? {})) if (/color$|skin/i.test(key)) hex(v);
-      if ((def.says ?? []).some((s) => [...String(s)].length > 24)) throw new Error('says 每句最多 24 个字');
-      const k = buildPerson(def);
-      if (k.count() > MAX_POINTS) throw new Error('小人太复杂了');
-      if (def.at && !nums(def.at, 2)) throw new Error('at 要写成 [数字, 数字]');
       out.people.push({ id, def });
     } catch (e) { say(file, e.message); }
   }
 
-  const start = nearestFree(map, room.size[0] / 2, room.size[1] / 2);
-  if (start < 0) bad.push('房间塞满了，小人没有地方站');
-  else {
-    for (const s of seatsOf(out.placed)) {
-      const near = nearestFree(map, s.x, s.y);
-      if (!route(map, start, near)) warn.push(`小人走不到座位 ${s.key}，旁边被堵住了`);
+  for (const { dir, room, placed, map } of out.floors) {
+    const start = nearestFree(map, room.size[0] / 2, room.size[1] / 2);
+    if (start < 0) { bad.push(`${room.name}塞满了，小人没有地方站`); continue; }
+    for (const s of seatsOf(placed)) if (!route(map, start, nearestFree(map, s.x, s.y))) warn.push(`小人走不到座位 ${s.key}，旁边被堵住了`);
+    for (const j of jobsOf(placed)) if (map.block[cellAt(map, j.x, j.y)] || !route(map, start, cellAt(map, j.x, j.y))) warn.push(`小人走不到 ${j.of} 做事的位置，那里有东西挡着`);
+    for (const { id, def } of out.people) {
+      const at = dir === 'room' ? def.at : def.below?.at;
+      if (at && map.block[cellAt(map, ...at)]) warn.push(`${def.name}（${id}）一开始站的地方有东西，会自动挪到旁边`);
     }
-    for (const { id, def } of out.people) if (def.at && map.block[cellAt(map, ...def.at)]) warn.push(`${def.name}（${id}）一开始站的地方有东西，会自动挪到旁边`);
   }
   return out;
 }

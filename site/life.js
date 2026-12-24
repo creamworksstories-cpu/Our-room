@@ -1,5 +1,5 @@
-// 小人自己过日子：走一走、坐一坐、偶尔说句话。
-import { walkMap, nearestFree, cellAt, cellPos, route, seatsOf } from './layout.js';
+// 小人自己过日子：走一走、坐一坐、做做事、偶尔说句话。
+import { walkMap, nearestFree, cellAt, cellPos, route, seatsOf, jobsOf } from './layout.js';
 import { buildPerson, pose } from './person.js';
 import { toObject } from './draw.js';
 
@@ -8,9 +8,11 @@ const pick = (list) => list[Math.floor(Math.random() * list.length)];
 const SPEED = 1.35;
 const BACK = 1.2; // 恶作剧时站在对方背后多远
 
-export function moveIn(people, placed, room, still) {
+// use(哪样东西)：有小人用了它
+export function moveIn(people, placed, room, still, use) {
   const map = walkMap(placed, room);
   const seats = seatsOf(placed);
+  const jobs = jobsOf(placed);
   const free = [...map.block.keys()].filter((c) => !map.block[c]);
 
   const folk = people.map(({ id, def }, i) => {
@@ -35,8 +37,8 @@ export function moveIn(people, placed, room, still) {
       say(p, p.def.sneak.start, t);
       return;
     }
-    const open = seats.filter((s) => !folk.some((q) => q.seat === s.key || q.goal?.key === s.key));
-    const goal = open.length && Math.random() < 0.45 ? pick(open) : null;
+    const open = (jobs.length && Math.random() < 0.7 ? jobs : seats).filter((s) => s.key !== p.last && !folk.some((q) => q.seat === s.key || q.goal?.key === s.key));
+    const goal = open.length && Math.random() < (jobs.length ? 0.85 : 0.45) ? pick(open) : null;
     const to = goal ? nearestFree(map, goal.x, goal.y) : pick(free);
     const path = route(map, here, to);
     if (!path) { p.act = 'idle'; p.until = t + 2; return; }
@@ -111,7 +113,9 @@ export function moveIn(people, placed, room, still) {
       } else if (p.act === 'walk') {
         move(p, SPEED * dt);
         if (!p.path.length) {
-          if (p.goal) {
+          if (p.goal?.of) {
+            Object.assign(p, { x: p.goal.x, y: p.goal.y, want: p.goal.face, seat: p.goal.key, last: p.goal.key, job: p.goal.of, goal: null, act: 'work', until: t + 2.4 });
+          } else if (p.goal) {
             Object.assign(p, { x: p.goal.x, y: p.goal.y, h: p.goal.h - 0.3, want: p.goal.face, seat: p.goal.key, goal: null, act: 'sit', until: t + rand(9, 20) });
           } else {
             const other = folk.find((q) => q !== p && q.act !== 'sneak' && Math.hypot(q.x - p.x, q.y - p.y) < 2.6);
@@ -127,6 +131,8 @@ export function moveIn(people, placed, room, still) {
       } else if (p.act === 'stab') {
         if (p.hit && t > p.hit) { p.hit = 0; Object.assign(p.prey, { act: 'ouch', until: t + 1.6 }); say(p.prey, p.def.sneak.ouch, t); }
         if (t > p.until) { p.sneakAt = t + rand(15, 30); say(p, p.def.sneak.end, t); decide(p, t); }
+      } else if (p.act === 'work') {
+        if (t > p.until) { use(p.job); Object.assign(p, { act: 'laugh', until: t + 3.2 }); say(p, p.def.laugh, t); }
       } else if (t > p.until) {
         if (p.act === 'wave') { p.act = 'idle'; p.until = t + rand(1, 3); } else if (!still) decide(p, t);
       }

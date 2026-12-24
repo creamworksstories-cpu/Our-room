@@ -14,6 +14,7 @@
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js"}}</script>
 </head>
 <body>
+<div id="soil" aria-hidden="true"></div>
 <canvas id="view" aria-label="房间画面，可以拖动和放大，点一样东西看是谁加的"></canvas>
 <header id="title" hidden><h1></h1><p></p></header>
 <div id="labels"></div>
@@ -23,6 +24,7 @@
 <nav id="tools" hidden aria-label="看房间的工具">
   <button id="b-news" aria-expanded="false" aria-controls="news">最近改动</button>
   <button id="b-night" aria-pressed="false">关灯看</button>
+  <button id="b-floor">下楼看</button>
   <button id="b-grid" aria-pressed="false">显示格子</button>
   <button id="b-music" hidden>关音乐</button>
   <span class="zoom"><button id="b-out" aria-label="缩小">−</button><button id="b-fit">看全部</button><button id="b-in" aria-label="放大">+</button></span>

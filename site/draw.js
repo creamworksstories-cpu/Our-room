@@ -49,8 +49,9 @@ const halo = (() => {
   return new THREE.CanvasTexture(c);
 })();
 
-const MAX_LAMPS = 5; // 真正会照亮周围的灯最多几盏，其余只有光晕
+const MAX_LAMPS = 5; // 每层楼真正会照亮周围的灯最多几盏，其余只有光晕
 let lamps = 0;
+export const freshLamps = () => { lamps = 0; };
 
 // shaded: false 时不会被影子盖暗（小人的脸要亮）
 // 返回 { object, parts, tick(t, night), setNight(on), glow(on) }

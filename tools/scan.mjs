@@ -8,10 +8,12 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const ID = /^[a-z0-9][a-z0-9-]*$/;
 
-export function files(kind) {
-  const dir = join(ROOT, 'room', kind);
+export const FLOORS = ['room', 'room/basement']; // 楼上、地下室。人、花样和颜色两层共用
+
+export function files(kind, floor = 'room') {
+  const dir = join(ROOT, floor, kind);
   if (!existsSync(dir)) return [];
-  return readdirSync(dir).filter((f) => f.endsWith('.js')).sort().map((f) => ({ id: f.slice(0, -3), file: `room/${kind}/${f}`, okName: ID.test(f.slice(0, -3)) }));
+  return readdirSync(dir).filter((f) => f.endsWith('.js')).sort().map((f) => ({ id: f.slice(0, -3), file: `${floor}/${kind}/${f}`, okName: ID.test(f.slice(0, -3)) }));
 }
 
 const hash = (s) => createHash('sha1').update(s).digest('hex').slice(0, 10);
@@ -59,12 +61,13 @@ export async function manifest({ local = false } = {}) {
     for (const g of def?.git ?? []) names.set(String(g).toLowerCase(), def.name);
   }
   const who = (x) => x && { who: names.get(x.who.toLowerCase()) ?? x.who, when: x.when };
-  const things = files('things').map(({ id, file }) => ({ id, file, added: who(byFile.get(file)?.added), changed: who(byFile.get(file)?.changed) }));
-  const all = [...things, ...people, ...files('patterns')].map((f) => f.file).concat('room/room.js', 'room/palette.js', ...readdirSync(join(ROOT, 'site')).sort().map((f) => `site/${f}`));
+  const [things, basement] = FLOORS.map((floor) => files('things', floor).map(({ id, file }) => ({ id, file, added: who(byFile.get(file)?.added), changed: who(byFile.get(file)?.changed) })));
+  const all = [...things, ...basement, ...people, ...files('patterns')].map((f) => f.file).concat(FLOORS.map((floor) => `${floor}/room.js`), 'room/palette.js', ...readdirSync(join(ROOT, 'site')).sort().map((f) => `site/${f}`));
   return {
     rev: hash(all.map((f) => f + hash(readFileSync(join(ROOT, f)))).join() + JSON.stringify(commits[0] ?? '')),
     local,
     things,
+    basement,
     people: people.map(({ id, file }) => ({ id, file })),
     patterns: files('patterns').map(({ id, file }) => ({ id, file })),
     changes: commits.slice(0, 40).map((c) => ({ ...who(c), what: c.what })),

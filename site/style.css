@@ -15,6 +15,11 @@ body::before, body::after { content: ""; position: fixed; inset: 0; z-index: -1;
 body::after { background: radial-gradient(90% 75% at 50% 46%, #51407c, #2d2350 60%, #1c1536); opacity: 0; }
 body.ready::after { transition: opacity .9s; }
 body.night::after { opacity: 1; }
+/* 地下室外面是土，白天晚上都一样黑 */
+#soil { position: fixed; inset: 0; z-index: -1; opacity: 0; background: radial-gradient(90% 75% at 50% 46%, #2f4a3a, #18271f 60%, #0c1410); }
+body.ready #soil { transition: opacity .5s; }
+body.below #soil { opacity: 1; }
+body.below::after { opacity: 0; }
 [hidden] { display: none !important; }
 
 #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; outline: none; }
@@ -24,7 +29,7 @@ body.night::after { opacity: 1; }
 #title { position: fixed; top: max(18px, env(safe-area-inset-top)); left: 22px; pointer-events: none; }
 #title h1 { margin: 0; font: 400 38px/1.15 var(--display); color: var(--pop); -webkit-text-stroke: 7px var(--paper); paint-order: stroke fill; }
 #title p { margin: 4px 0 0; font-size: 14px; font-weight: 600; }
-body.night #title p { color: #fbeefd; }
+body:is(.night, .below) #title p { color: #fbeefd; }
 
 button { font: 600 14px/1 var(--text); color: var(--ink); background: var(--paper); border: 2px solid var(--ink); border-radius: 999px; min-height: 40px; padding: 0 15px; cursor: pointer; white-space: nowrap; }
 button:hover { background: var(--bubble); }
@@ -50,7 +55,7 @@ button[aria-pressed="true"], button[aria-expanded="true"] { background: var(--po
 #b-news { display: none; }
 
 #labels { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
-#labels > * { position: absolute; left: 0; top: 0; will-change: transform; }
+#labels > *, .layer > * { position: absolute; left: 0; top: 0; will-change: transform; }
 .name { font-size: 12px; font-weight: 700; padding: 1px 8px; border-radius: 99px; background: rgba(255, 250, 240, .88); white-space: nowrap; }
 .say, .card { background: var(--bubble); border: 2px solid var(--ink); border-radius: 13px; }
 .say { padding: 5px 11px; font-size: 14px; max-width: 190px; width: max-content; }
