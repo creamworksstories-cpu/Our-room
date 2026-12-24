@@ -15,7 +15,7 @@ body::before, body::after { content: ""; position: fixed; inset: 0; z-index: -1;
 body::after { background: radial-gradient(90% 75% at 50% 46%, #51407c, #2d2350 60%, #1c1536); opacity: 0; }
 body.ready::after { transition: opacity .9s; }
 body.night::after { opacity: 1; }
-/* 地下室外面是土，白天晚上都一样黑 */
+/* 客厅以外的房间，外面白天晚上都一样黑。默认是地下室的土，room.js 的 outside 可以换 */
 #soil { position: fixed; inset: 0; z-index: -1; opacity: 0; background: radial-gradient(90% 75% at 50% 46%, #2f4a3a, #18271f 60%, #0c1410); }
 body.ready #soil { transition: opacity .5s; }
 body.below #soil { opacity: 1; }
@@ -38,6 +38,7 @@ button[aria-pressed="true"], button[aria-expanded="true"] { background: var(--po
 :focus-visible { outline: 3px solid #1d8fd1; outline-offset: 2px; }
 
 #tools { position: fixed; left: 22px; bottom: max(20px, env(safe-area-inset-bottom)); display: flex; gap: 8px; }
+#ways { display: contents; }
 .zoom { display: flex; }
 .zoom button { border-radius: 0; margin-left: -2px; }
 .zoom button:first-child { border-radius: 999px 0 0 999px; margin: 0; }

@@ -212,13 +212,14 @@ function hat(k, L) {
   }
 }
 
-// 每一帧摆姿势。act: idle 站着、walk 走路、sit 坐着、wave 招手、work 低头忙、laugh 举手狂笑、sneak 偷偷跟着、stab 戳人、ouch 被戳到跳起来、raise 双手举牌、bow 举着牌鞠躬、caged 被关着拍玻璃、panic 被关着又受惊、zap 被电、charred 烧焦了呆住、talk 站着说话
+// 每一帧摆姿势。act: idle 站着、walk 走路、sit 坐着、wave 招手、work 低头忙、laugh 举手狂笑、sneak 偷偷跟着、stab 戳人、ouch 被戳到跳起来、raise 双手举牌、bow 举着牌鞠躬、caged 被关着拍玻璃、panic 被关着又受惊、zap 被电、charred 烧焦了呆住、talk 站着说话、cheer 坐着举手欢呼
 export function pose(p, act, t, seed = 0) {
   const s = t + seed * 7.3;
   const ease = (o, k, v, r = 0.25) => { o.rotation[k] += (v - o.rotation[k]) * r; };
   const swing = Math.sin(s * 9);
   const walk = act === 'walk';
-  const sit = act === 'sit';
+  const cheer = act === 'cheer';
+  const sit = cheer || act === 'sit';
   const sneak = act === 'sneak';
   const stab = act === 'stab';
   const ouch = act === 'ouch';
@@ -254,11 +255,11 @@ export function pose(p, act, t, seed = 0) {
   ease(p.head, 'x', charred ? 0.24 : laugh ? -0.22 : 0);
   if (!hail) ease(p.legL, 'x', zap ? 0.35 + shiver * 0.2 : caged ? Math.sin(s * (panic ? 14 : 2.6)) * 0.4 : sit ? -1.45 : walk ? swing * 0.75 : sneak ? swing * 0.45 : 0);
   if (!hail) ease(p.legR, 'x', zap ? -0.35 + shiver * 0.2 : caged ? -Math.sin(s * (panic ? 14 : 2.6)) * 0.4 : sit ? -1.45 : walk ? -swing * 0.75 : sneak ? -swing * 0.45 : 0);
-  ease(p.armL, 'x', zap ? 0 : caged ? beat(0) : walk ? -swing * 0.7 : sit ? -0.5 : work ? -1.2 + swing * 0.3 : 0);
-  ease(p.armR, 'x', zap ? 0 : caged ? beat(Math.PI) : walk ? swing * 0.7 : sit ? -0.5 : sneak ? -2.1 : stab ? -1.45 : work ? -1.2 - swing * 0.3 : 0);
+  ease(p.armL, 'x', zap ? 0 : caged ? beat(0) : walk ? -swing * 0.7 : sit ? (cheer ? 0 : -0.5) : work ? -1.2 + swing * 0.3 : 0);
+  ease(p.armR, 'x', zap ? 0 : caged ? beat(Math.PI) : walk ? swing * 0.7 : sit ? (cheer ? 0 : -0.5) : sneak ? -2.1 : stab ? -1.45 : work ? -1.2 - swing * 0.3 : 0);
   if (p.held) ease(p.held, 'z', sneak || stab ? 2.27 : 0); // 手上的东西平时朝上，戳人时朝前
-  ease(p.armL, 'z', zap ? 2.2 + shiver * 0.3 : hail ? 1.62 : ouch ? 1.6 + swing * 0.6 : laugh ? 2.3 + swing * 0.12 : act === 'wave' ? 2.5 + Math.sin(s * 11) * 0.35 : 0.06 + Math.sin(s * 2) * 0.02);
-  ease(p.armR, 'z', zap ? -2.2 + shiver * 0.3 : hail ? -1.62 : ouch ? -1.6 + swing * 0.6 : laugh ? -2.3 + swing * 0.12 : -0.06 - Math.sin(s * 2) * 0.02);
+  ease(p.armL, 'z', zap ? 2.2 + shiver * 0.3 : hail ? 1.62 : ouch ? 1.6 + swing * 0.6 : laugh || cheer ? 2.3 + swing * (cheer ? 0.35 : 0.12) : act === 'wave' ? 2.5 + Math.sin(s * 11) * 0.35 : 0.06 + Math.sin(s * 2) * 0.02);
+  ease(p.armR, 'z', zap ? -2.2 + shiver * 0.3 : hail ? -1.62 : ouch ? -1.6 + swing * 0.6 : laugh || cheer ? -2.3 + swing * (cheer ? 0.35 : 0.12) : -0.06 - Math.sin(s * 2) * 0.02);
   ease(p.head, 'z', walk ? swing * 0.03 : Math.sin(s * 0.7) * 0.05, 0.1);
   ease(p.head, 'y', walk ? 0 : Math.sin(s * 0.43) * 0.35, 0.05);
   const blink = !zap && s % 3.7 < 0.13;

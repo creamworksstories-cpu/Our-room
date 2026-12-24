@@ -18,6 +18,12 @@ export function spread(w, d, turn) {
 
 const overlap = (a, b) => a.x0 < b.x1 - EPS && b.x0 < a.x1 - EPS && a.y0 < b.y1 - EPS && b.y0 < a.y1 - EPS;
 
+// 这个人在某个房间里的样子：客厅就是本来的写法，地下室看 below，其他房间看和文件夹同名的那一段。没写就是不在那里
+export function inRoom(def, id) {
+  const more = id === 'room' ? {} : id === 'basement' ? def.below : def[id];
+  return more ? { ...def, ...more } : null;
+}
+
 // 把每样东西的写法算成房间里的实际位置。things: [{ id, def }]
 export function placeAll(things) {
   const byId = new Map(things.map((t) => [t.id, t.def]));
@@ -166,7 +172,7 @@ export function route(m, a, b) {
 
 // 所有能做事的位置：写了 work 的东西，小人会走过去，面向它忙一阵子
 export function jobsOf(placed) {
-  return placed.filter((p) => !p.lost && p.kind === 'floor').flatMap((p) => (p.def.work ?? []).map((w, i) => {
+  return placed.filter((p) => !p.lost && (p.kind === 'floor' || p.kind === 'rug')).flatMap((p) => (p.def.work ?? []).map((w, i) => {
     const [ox, oy] = rotate(w[0], w[1], p.turn);
     return { key: `${p.key}/${i}`, of: p.key, x: p.x + ox, y: p.y + oy, face: Math.atan2(-ox, -oy) };
   }));
@@ -215,7 +221,7 @@ export function seatsOf(placed) {
       const [ox, oy] = rotate(s[0], s[2], p.turn);
       const [x, y] = [p.x + ox, p.y + oy];
       const taken = placed.some((q) => q.kind === 'on' && q.on === p.key && x > q.rect.x0 - 0.15 && x < q.rect.x1 + 0.15 && y > q.rect.y0 - 0.15 && y < q.rect.y1 + 0.15);
-      if (!taken) out.push({ key: `${p.key}:${i}`, x, y, h: p.z + s[1], face: p.turn * DEG90 });
+      if (!taken) out.push({ key: `${p.key}:${i}`, x, y, h: p.z + s[1], face: p.turn * DEG90, reserved: !!p.def.reserved });
     });
   }
   return out;

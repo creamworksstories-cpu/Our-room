@@ -121,10 +121,11 @@ test('两个人一起改', async (t) => {
     assert.equal(r.code, 0, r.out);
     const raw = readFileSync(join(a, 'dist/manifest.json'), 'utf8');
     const m = JSON.parse(raw);
-    const by = Object.fromEntries(m.things.map((x) => [x.id, x]));
+    const by = Object.fromEntries(m.floors[0].things.map((x) => [x.id, x]));
     assert.equal(by.dog.added.who, '阿明');
     assert.equal(by.cat.added.who, 'mei');
-    assert.ok(m.basement.every((x) => readFileSync(join(a, 'dist', m.base, x.file), 'utf8').length > 0));
+    assert.deepEqual(m.floors.map((f) => f.id), ['room', 'basement', 'hall']);
+    assert.ok(m.floors.flatMap((f) => [...f.things, ...f.guests, f]).every((x) => readFileSync(join(a, 'dist', m.base, x.file), 'utf8').length > 0));
     assert.equal(m.changes[0].what, '加了一口锅'); // 「悄悄」开头的改动不写出来
     assert.doesNotMatch(raw, /悄悄/);
     assert.equal(by.pot.changed.when, by.pot.added.when);

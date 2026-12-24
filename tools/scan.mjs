@@ -8,7 +8,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const ID = /^[a-z0-9][a-z0-9-]*$/;
 
-export const FLOORS = ['room', 'room/basement']; // 楼上、地下室。人、花样和颜色两层共用
+// 客厅，加上 room/ 里每个有 room.js 的文件夹（地下室、盟主厅……）。人、花样和颜色大家共用
+export const FLOORS = ['room', ...readdirSync(join(ROOT, 'room')).sort().filter((d) => existsSync(join(ROOT, 'room', d, 'room.js'))).map((d) => `room/${d}`)];
+export const floorId = (dir) => dir.split('/').at(-1);
 
 export function files(kind, floor = 'room') {
   const dir = join(ROOT, floor, kind);
@@ -63,13 +65,17 @@ export async function manifest({ local = false } = {}) {
     for (const g of def?.git ?? []) names.set(String(g).toLowerCase(), def.name);
   }
   const who = (x) => x && { who: names.get(x.who.toLowerCase()) ?? x.who, when: x.when };
-  const [things, basement] = FLOORS.map((floor) => files('things', floor).map(({ id, file }) => ({ id, file, added: who(byFile.get(file)?.added), changed: who(byFile.get(file)?.changed) })));
-  const all = [...things, ...basement, ...people, ...files('patterns')].map((f) => f.file).concat(FLOORS.map((floor) => `${floor}/room.js`), 'room/palette.js', ...readdirSync(join(ROOT, 'site')).sort().map((f) => `site/${f}`));
+  const floors = FLOORS.map((dir) => ({
+    id: floorId(dir),
+    file: `${dir}/room.js`,
+    things: files('things', dir).map(({ id, file }) => ({ id, file, added: who(byFile.get(file)?.added), changed: who(byFile.get(file)?.changed) })),
+    guests: files('guests', dir).map(({ id, file }) => ({ id, file })),
+  }));
+  const all = [...floors.flatMap((f) => [...f.things, ...f.guests]), ...people, ...files('patterns')].map((f) => f.file).concat(FLOORS.map((floor) => `${floor}/room.js`), 'room/palette.js', ...readdirSync(join(ROOT, 'site')).sort().map((f) => `site/${f}`));
   return {
     rev: hash(all.map((f) => f + hash(readFileSync(join(ROOT, f)))).join() + JSON.stringify(commits[0] ?? '')),
     local,
-    things,
-    basement,
+    floors,
     people: people.map(({ id, file }) => ({ id, file })),
     patterns: files('patterns').map(({ id, file }) => ({ id, file })),
     changes: commits.slice(0, 40).map((c) => ({ ...who(c), what: c.what })),

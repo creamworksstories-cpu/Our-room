@@ -1,7 +1,7 @@
 // 展示网站：载入房间、镜头、点选、白天晚上、上下楼。
 import * as THREE from 'three';
 import { Kit } from './kit.js';
-import { placeAll } from './layout.js';
+import { placeAll, inRoom } from './layout.js';
 import { toObject, outlineDim, freshLamps } from './draw.js';
 import { buildShell, buildGrid } from './shell.js';
 import { moveIn } from './life.js';
@@ -34,8 +34,11 @@ export async function start(manifest, base) {
   const get = async (file) => (await import(new URL(file, base))).default;
   const getAll = async (list) => (await Promise.all(list.map((e) => get(e.file).then((def) => ({ ...e, def }), (err) => { console.error(e.file, err); broken.push(e.id); return null; })))).filter(Boolean);
 
-  const [room, cellar] = await Promise.all([get('room/room.js'), get('room/basement/room.js')]);
-  const [patterns, things, cellarThings, people] = await Promise.all([manifest.patterns, manifest.things, manifest.basement, manifest.people].map(getAll));
+  const [patterns, people, ...plans] = await Promise.all([
+    getAll(manifest.patterns), getAll(manifest.people),
+    ...manifest.floors.map(async (f) => { const [room, things, guests] = await Promise.all([get(f.file), getAll(f.things), getAll(f.guests)]); return { ...f, room, list: f.things, things, guests }; }),
+  ]);
+  const { room } = plans[0];
 
   // ---- 场景 ----
   const canvas = $('view');
@@ -71,7 +74,9 @@ export async function start(manifest, base) {
   const poke = (v) => { v.poked = t; v.rattle(); }; // 东西被点到、或有人在用它，live 会知道
 
   // 一层楼：壳、格子、东西和人。没在看的那层整个藏起来，也不会动
-  function buildFloor(room, things, people, list) {
+  function buildFloor({ id, room, things, guests, list }) {
+    // 写了这个房间的人才看得到他，那一段里的写法会换掉原来的
+    const folks = people.map((p) => ({ ...p, def: inRoom(p.def, id) })).filter((p) => p.def);
     const root = new THREE.Group();
     const shell = buildShell(room, looks);
     const grid = buildGrid(room);
@@ -93,7 +98,7 @@ export async function start(manifest, base) {
         root.add(v.object);
       } catch (e) { console.error(p.id, e); broken.push(p.id); }
     }
-    const life = moveIn(people, placed, room, still, (key) => poke(views.find((v) => v.place.key === key)));
+    const life = moveIn(folks, placed, room, still, (key) => poke(views.find((v) => v.place.key === key)), guests);
     for (const v of views) v.rattle = () => life.rattle(v.place.key, t);
     const layer = el('div', 'layer');
     for (const p of life.folk) {
@@ -113,20 +118,40 @@ export async function start(manifest, base) {
     scene.add(root);
     labels.append(layer);
     return {
-      room, root, shell, grid, views, life, layer, axis,
+      id, room, root, shell, grid, views, life, layer, axis,
       records: new Map(list.map((t) => [t.id, t])),
       singers: views.map((v) => v.place).filter((p) => p.def.music),
-      count: `${things.length} 样东西，${people.length} 个人住`,
+      count: `${things.length} 样东西，${folks.length} 个人住`,
       bounds: { x0: -D * Q - 0.4, x1: W * Q + 0.4, y0: flatten(W, -0.6, D)[1], y1: room.height * UP[1] + 0.3 },
     };
   }
-  const upstairs = buildFloor(room, things, people, manifest.things);
-  // 写了 below 的人，楼下也看得到他，below 里的写法会换掉原来的
-  const basement = buildFloor(cellar, cellarThings, people.filter((p) => p.def.below).map((p) => ({ ...p, def: { ...p.def, ...p.def.below } })), manifest.basement);
+  // 客厅、地下室和有音乐的房间一开始就布置好，其他房间第一次进去才布置，打开网页才不会慢
+  const floors = [];
+  function floorOf(id) {
+    const built = floors.find((f) => f.id === id);
+    const plan = plans.find((f) => f.id === id);
+    if (built || !plan) return built;
+    const floor = buildFloor(plan);
+    floors.push(floor);
+    showGrid(floor, $('b-grid').getAttribute('aria-pressed') === 'true');
+    showBroken();
+    return floor;
+  }
+  function showGrid(f, on) {
+    f.grid.visible = on;
+    for (const [e] of f.axis) if (on) f.layer.append(e); else e.remove();
+  }
+  function showBroken() {
+    $('broken').hidden = !broken.length;
+    $('broken').textContent = `有 ${broken.length} 样东西坏了，没显示出来：${broken.join('、')}`;
+  }
+  const upstairs = floorOf('room');
+  const basement = floorOf('basement');
+  for (const f of plans) if (f.things.some((e) => e.def.music)) floorOf(f.id);
   let here = upstairs; // 现在看的这一层
   const door = room.door && buildDoor(room);
   if (door) upstairs.root.add(door.view.object);
-  document.fonts?.addEventListener?.('loadingdone', () => { for (const v of [...upstairs.views, ...basement.views]) v.redraw(); door?.view.redraw(); });
+  document.fonts?.addEventListener?.('loadingdone', () => { for (const v of floors.flatMap((f) => f.views)) v.redraw(); door?.view.redraw(); });
 
   // ---- 镜头 ----
   const view = { x: 0, y: 0, zoom: 40 };
@@ -201,7 +226,7 @@ export async function start(manifest, base) {
     chosen?.view?.highlight(false);
     chosen = p && !same(p, chosen) ? p : null;
     if (chosen?.kind === 'door' && night && ghost.open(t)) chosen = null;
-    if (chosen?.place?.def.stairs) { chosen = null; go(); }
+    if (chosen?.place?.def.stairs) { const to = chosen.place.def.stairs; chosen = null; go(to === true ? undefined : to); }
     card.remove();
     if (!chosen) return;
     chosen.view?.highlight(true);
@@ -210,7 +235,7 @@ export async function start(manifest, base) {
     card.replaceChildren();
     const row = (t) => card.append(el('span', '', t));
     if (chosen.kind === 'tile') {
-      card.append(el('b', '', `${here === basement ? '地下室' : ''}第 [${chosen.x}, ${chosen.y}] 格`));
+      card.append(el('b', '', `${here === upstairs ? '' : `${here.room.short ?? here.room.name}，`}第 [${chosen.x}, ${chosen.y}] 格`));
       row('空的，可以叫 Claude 放东西在这里');
     } else if (chosen.kind === 'door') {
       card.append(el('b', '', '门'));
@@ -218,7 +243,7 @@ export async function start(manifest, base) {
     } else if (chosen.kind === 'person') {
       card.append(el('b', '', chosen.person.def.name));
       const line = here.life.tap(chosen.person, t);
-      row(line ? `「${line}」` : '住在这里');
+      row(line ? `「${line}」` : chosen.person.guest ? '来应征的' : '住在这里');
     } else {
       const { place } = chosen;
       const r = here.records.get(place.id) ?? {};
@@ -295,10 +320,7 @@ export async function start(manifest, base) {
   $('b-grid').onclick = () => {
     const on = !here.grid.visible;
     $('b-grid').setAttribute('aria-pressed', on);
-    for (const f of [upstairs, basement]) {
-      f.grid.visible = on;
-      for (const [e] of f.axis) if (on) f.layer.append(e); else e.remove();
-    }
+    for (const f of floors) showGrid(f, on);
     choose(null);
   };
   $('b-in').onclick = () => zoomAt(size[0] / 2, size[1] / 2, 1.35);
@@ -309,6 +331,7 @@ export async function start(manifest, base) {
 
   // ---- 上下楼 ----
   const RIDE = 0.5; // 离开一层要几秒
+  const ways = $('ways'); // 去别的房间的按钮
   let ride = null;
   function enter(floor) {
     here.root.visible = false;
@@ -316,35 +339,40 @@ export async function start(manifest, base) {
     here = floor;
     here.root.visible = true;
     here.layer.hidden = false;
-    const below = here === basement;
-    document.body.classList.toggle('below', below);
-    $('b-floor').textContent = below ? '上楼看' : '下楼看';
+    document.body.classList.toggle('below', here !== upstairs); // 不在客厅，外面的背景就不一样
+    $('soil').style.background = here.room.outside ? `radial-gradient(90% 75% at 50% 46%, ${here.room.outside.join(', ')})` : '';
+    const away = here !== upstairs;
+    ways.replaceChildren(...plans.filter((f) => (f.id === 'room') === away).map((f) => {
+      const b = el('button', '', away ? here.room.leave ?? '上楼看' : f.room.enter ?? '下楼看');
+      b.onclick = () => go(f.id);
+      return b;
+    }));
     $('title').querySelector('h1').textContent = here.room.name;
     $('title').querySelector('p').textContent = here.count;
-    history.replaceState(null, '', below ? '#basement' : location.pathname + location.search); // 重新整理后还在同一层
+    history.replaceState(null, '', away ? `#${here.id}` : location.pathname + location.search); // 重新整理后还在同一层
     dark = gloom();
     light();
     mood();
     fit();
   }
-  function go() {
-    if (ride || busy()) return;
+  const level = (id) => ({ basement: -1, room: 0 })[id] ?? 1;
+  // 没说去哪里：在客厅就下楼，在别的地方就回客厅
+  function go(to = here === upstairs ? 'basement' : 'room') {
+    if (ride || busy() || to === here.id) return;
     trap.stop(t);
     document.body.classList.add('ready');
     choose(null);
-    const to = here === upstairs ? basement : upstairs;
-    if (still) enter(to); else ride = { to, t: 0, way: to === basement ? -1 : 1 };
+    if (still) enter(floorOf(to)); else ride = { to, t: 0, way: Math.sign(level(to) - level(here.id)) };
   }
   // 镜头往下沉，换一层，再从上面落进来；上楼反过来
   function glide(dt) {
     ride.t += dt / RIDE;
-    if (ride.t >= 1 && here !== ride.to) enter(ride.to);
+    if (ride.t >= 1 && here.id !== ride.to) enter(floorOf(ride.to));
     const far = (size[1] / view.zoom) * ride.way;
     rise = ride.t < 1 ? far * ride.t ** 2 : -far * Math.max(0, 2 - ride.t) ** 2;
     if (ride.t >= 2) ride = null;
     aim();
   }
-  $('b-floor').onclick = go;
 
   // ---- 音乐 ----
   // 对着它、又拉得够近才听得到；看全部的时候是安静的
@@ -354,7 +382,7 @@ export async function start(manifest, base) {
     const far = Math.hypot(x - view.x, y - view.y, Math.min(...size) / 2 / view.zoom);
     return Math.max(0, Math.min(1, (5.5 - far) / 3));
   };
-  const singers = [...upstairs.singers, ...basement.singers];
+  const singers = floors.flatMap((f) => f.singers);
   const music = playMusic(singers, near, () => { $('b-music').textContent = music.wanted() ? '关音乐' : '开音乐'; });
   $('b-music').hidden = !singers.length;
   $('b-music').onclick = () => {
@@ -371,7 +399,7 @@ export async function start(manifest, base) {
   const list = $('news').querySelector('ol');
   for (const c of manifest.changes) { const li = el('li', '', c.what); li.append(el('small', '', `${c.who}，${ago(c.when)}`)); list.append(li); }
   if (!manifest.changes.length) list.append(el('li', 'empty', '还没有改动记录。上线以后，谁改了什么会列在这里。'));
-  if (broken.length) { $('broken').hidden = false; $('broken').textContent = `有 ${broken.length} 样东西坏了，没显示出来：${broken.join('、')}`; }
+  showBroken();
   for (const id of ['title', 'news', 'tools']) $(id).hidden = false;
 
   const put = (e, x, y, bottom) => {
@@ -416,7 +444,7 @@ export async function start(manifest, base) {
   trap = buildScare({ ...stage, life: basement.life, wake() { for (const v of basement.views) if (!v.place.def.trap) poke(v); } }, still);
   trap.resize(...size);
 
-  enter(location.hash === '#basement' ? basement : upstairs);
+  enter(floorOf(location.hash.slice(1)) ?? upstairs);
 
   // ---- 每一帧 ----
   let before = performance.now();
@@ -430,25 +458,27 @@ export async function start(manifest, base) {
     const to = gloom();
     if (dark !== to) { dark += Math.sign(to - dark) * Math.min(Math.abs(to - dark), dt * 1.4); mood(); }
     life.step(dt, t);
-    for (const p of life.folk) p.view.tick(t, night);
+    for (const p of life.folk) if (!p.away) p.view.tick(t, night);
     music.step();
     for (const v of views) {
       v.tick(t, night);
-      if (v.place.def.live && !dead.has(v)) { try { v.place.def.live(v.parts, t, night, t - v.poked, v.place.def.trap ? trap.since() : life.inside(v.place.key)); } catch (e) { console.error(v.place.key, e); dead.add(v); } }
+      if (v.place.def.live && !dead.has(v)) { try { v.place.def.live(v.parts, t, night, t - v.poked, v.place.def.trap ? trap.since() : life.inside(v.place.key, t)); } catch (e) { console.error(v.place.key, e); dead.add(v); } }
     }
     if (here === upstairs) {
       door?.view.tick(t, night);
       ghost?.step(dt, t, night);
-    } else trap.step(dt, t);
+    } else if (here === basement) trap.step(dt, t);
     renderer.render(scene, camera);
     ghost?.draw();
     trap.draw();
     for (const p of life.folk) {
       const [x, y] = toScreen(p.x, p.h, p.y);
       put(p.tag, x, y + 6);
-      p.say.hidden = !p.line || chosen?.person === p;
+      p.tag.hidden = p.away;
+      p.say.hidden = p.away || !p.line || chosen?.person === p;
       if (p.line) { if (p.say.textContent !== p.line) p.say.textContent = p.line; const [a, b] = toScreen(p.x, p.h + p.top, p.y); put(p.say, a, b, true); }
     }
+    if (chosen?.person?.away) choose(null);
     if (chosen) {
       const at = chosen.kind === 'tile' ? [chosen.x + 0.5, 0, chosen.y + 0.5] : chosen.kind === 'door' ? door.spot(2.6) : chosen.kind === 'person' ? [chosen.person.x, chosen.person.h + chosen.person.top, chosen.person.y] : [chosen.place.x, views.find((v) => v === chosen.view).top, chosen.place.y];
       put(card, ...toScreen(...at), true);

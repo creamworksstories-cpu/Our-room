@@ -16,7 +16,7 @@
 
 ## 规矩
 
-- **一样东西一个文件**，放 `room/things/`，地下室的放 `room/basement/things/`。加新东西就开新文件，不要把几样东西写进同一个，这样两个人同时改才不会撞在一起。
+- **一样东西一个文件**，放 `room/things/`，地下室的放 `room/basement/things/`，盟主厅的放 `room/hall/things/`。加新东西就开新文件，不要把几样东西写进同一个，这样两个人同时改才不会撞在一起。
 - **别动朋友的东西。** 用户没点名，就不要移动、改样子或删除已有的文件。位置不够，先挑别的空位，再不行就问用户。
 - 换小人只改自己那个 `room/people/` 文件。用 `git config user.name` 对照文件里的 `git`，确认哪个是用户本人；都对不上就问，再把名字补进去。
 - 不要放真实姓名、电话、地址、邮箱、密码，也不要放别人有版权的图。
@@ -54,6 +54,16 @@
 - 颜色、地板和墙的花样、小人两层共用。培养舱的壳在 `room/basement/tank.js`。
 - 直接看地下室：http://localhost:8420/#basement 。
 
+## 盟主厅
+
+点客厅的传送阵或按「去盟主厅」就到「朱拉大森林盟主厅」：Yuki 假扮盟主，在这里招募暗黑使者和魔王。那是 Yuki 的地方，别人没点名就不要动。
+- 设定在 `room/hall/room.js`，东西放 `room/hall/things/`。直接看：http://localhost:8420/#hall 。
+- **来应征的人**放 `room/hall/guests/`，一人一个文件，欢迎新增。造型和小人写法一样（`look`、`wear`、`live`、`says`、`poked`），再加 `hello`（冒出来时说的话）、`interviews: [{ hired: true, lines: [{ me: '……' }, { them: '录取！', act: 'laugh' }] }]`（随机抽一场，`me` 是应征的人，`them` 是 Yuki，`hired` 是有没有录取）、`tall`（帽子很高时，说的话显示在多高）。照抄 `mushroom-lord.js`。只写原创角色，不要照搬动画里的人物。
+- 流程：法阵（`summons: true`）被点到或 Yuki 去用 → 冒出一位 → 写了 `recruiter: ['来了来了！']` 的人走过来面试 → 招募处（`stamps: true`）盖章 → 录取就去坐 `reserved: true` 的椅子。六张椅子坐满，或大家都来过了，再点一次法阵就开宴会（圆桌 `council: true`），吃完各自离开、从头来过。
+- 这几样东西的 `live` 会多拿到一个参数：椅子是 `{ taken }`，招募处和圆桌是 `{ hired, last, feast }`。
+
+想再加一个房间：新增 `room/名字/room.js` 和 `room/名字/things/`，网站会自己找到，不用改 `site/`。`room.js` 可以多写 `short` 短名字、`enter` 和 `leave` 按钮上的字、`outside` 外面的颜色。再放一样 `stairs: '名字'` 的东西当入口、一样 `stairs: 'room'` 的东西当出口。
+
 ## 写一样东西
 
 文件名用小写英文和 `-`。可以照抄的例子：`sofa.js` 能坐、`dining-chair.js` 同款多张、`bubble-tea.js` 放桌上、`orange-cat.js` 会动、`table-lamp.js` 会亮、`clock.js` 挂墙上加画布、`diamond-rug.js` 地毯。
@@ -83,7 +93,8 @@ export default {
 | `more: [{ at, turn }]` | 同款再摆几个 |
 | `music: [{ beat: 0.3, tunes: ['E5 E5 E5:2', 'C4 G4 E4 G4'] }]` | 镜头靠近就听得到的音乐盒，一首接一首。`beat` 是一拍几秒，`tunes` 是旋律和伴奏；`F#4:2` 是两拍，`-` 是停一拍。只用没有版权的老歌，照抄 `christmas-tree.js` |
 | `work: [[左右, 前后]]` | 小人会走到这个位置，面向它忙一阵子再大笑，等于点了它一下。位置要在 `size` 外面，照抄 `workbench.js` |
-| `stairs: true` | 点它就上楼或下楼 |
+| `stairs: true` | 点它就上楼或下楼。写房间的文件夹名就去那个房间：`'hall'` 去盟主厅，`'room'` 回客厅 |
+| `cheer: ['小菜一碟！', ...]` | 小人用完它以后说的话，和 `work` 一起用 |
 | `cage: { who: 'aguang', at: [左右, 高, 前后], face: 45, says: [...], ouch: [...] }` | 把 `who`（小人的文件名）关在里面，他会拍玻璃喊话，走不出来；被点到时喊 `ouch`。加 `zap: 5, zapped: [...]` 就每 5 秒被电一次，喊 `zapped`；再加 `burns: 3, charred: [...], revived: [...]` 就越电越黑，第 3 次烧焦，等人复原。只在这样东西所在的那一层有效，拿掉就放人。照抄 `tank-broken.js` |
 | `resets: 'tank-broken', stand: [0, 0.8], call: '我来救你了～'` | 复原按钮：有人烧焦了，附近的小人会喊 `call`、走到 `stand` 去按。访客点它也有效。照抄 `reset-button.js` |
 | `live(parts, t, night, since)` | 每一帧执行。`t` 是秒，用来转动 `k.part` 做出的部分。`since` 是上次被点到（或小人用了它）以后过了几秒，没点过是 `Infinity`，用来做「一点就有反应」 |
@@ -133,7 +144,7 @@ export default {
 想让他被访客点到时回一句、举手大笑，加 `poked: ['干嘛？', ...]`。
 想让他主动找人聊天，加 `chats: [{ who: 'owner', lines: [{ me: '在吗？' }, { them: '在', act: 'wave' }] }]`：他会走到 `who` 面前，一人一句。`me` 是他说的，`them` 是对方说的，`act` 可以是 `laugh` 大笑、`wave` 招手、`stab` 往前戳、`ouch` 跳起来。以上每句最多 24 个字。
 想让身上的东西会动（宠物、翅膀），在 `wear({ head, body, kit })` 里用 `kit.part('名字', [x, y, z])` 画，再加 `live(parts, t, act, dt)` 去移动它；`act` 是他正在做的动作。照抄 `friend.js` 的两只小飞龙。
-想让他也出现在地下室，加 `below: { at, look, says, laugh, wear }`：里面写了的，在楼下会换掉原来的；`laugh` 是做完事大笑时说的话。照抄 `aguang.js`。
+想让他也出现在地下室，加 `below: { at, look, says, laugh, wear }`：里面写了的，在楼下会换掉原来的；`laugh` 是做完事大笑时说的话。照抄 `aguang.js`。想让他出现在盟主厅就加 `hall: { ... }`，写法一样；其他房间用那个文件夹的名字。照抄 `friend.js`。
 新朋友加入，就新增一个文件。
 
 ## 地板和墙

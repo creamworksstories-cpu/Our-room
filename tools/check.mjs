@@ -1,10 +1,10 @@
 // 上线前的检查：每样东西能不能画出来、有没有超出自己写的尺寸、有没有重叠。
 import { fileURLToPath } from 'node:url';
 import { Kit, hex } from '../site/kit.js';
-import { placeAll, problems, walkMap, nearestFree, route, seatsOf, jobsOf, cellAt } from '../site/layout.js';
+import { placeAll, problems, walkMap, nearestFree, route, seatsOf, jobsOf, cellAt, inRoom } from '../site/layout.js';
 import { OPTIONS, buildPerson } from '../site/person.js';
 import { readSong } from '../site/music.js';
-import { FLOORS, files, load } from './scan.mjs';
+import { FLOORS, files, floorId, load } from './scan.mjs';
 
 const MAX_POINTS = 20000;
 const num = (v) => typeof v === 'number' && Number.isFinite(v);
@@ -37,16 +37,42 @@ export function tryBuild(def) {
 
 // 小人会说的话、会聊的天，写错就报出来
 export function checkTalk(def, ids) {
-  for (const key of ['poked', 'hailed']) if (def[key] !== undefined && !(Array.isArray(def[key]) && def[key].every(short))) throw new Error(`${key} 要写成 ['一句话', ...]，每句最多 24 个字`);
+  for (const key of ['poked', 'hailed', 'says', 'recruiter']) if (def[key] !== undefined && !(Array.isArray(def[key]) && def[key].every(short))) throw new Error(`${key} 要写成 ['一句话', ...]，每句最多 24 个字`);
   if (def.chats !== undefined && !Array.isArray(def.chats)) throw new Error('chats 要写成 [{ who, lines }, ...]');
   for (const c of def.chats ?? []) {
     if (!ids.includes(c?.who)) throw new Error(`chats 的 who 没有「${c?.who}」这个人，要写 room/people/ 里的文件名`);
-    if (!Array.isArray(c.lines) || !c.lines.length) throw new Error('chats 的 lines 要写成 [{ me: 自己说的话 }, { them: 对方说的话 }, ...]');
-    for (const l of c.lines) {
-      if (!short(l.me ?? l.them) || (l.me && l.them)) throw new Error('chats 每一句只写 me 或 them，最多 24 个字');
-      if (l.act !== undefined && !ACTS.includes(l.act)) throw new Error(`chats 的 act 没有「${l.act}」，可以用：${ACTS.join('、')}`);
-    }
+    checkLines('chats', c.lines);
   }
+}
+function checkLines(key, lines) {
+  if (!Array.isArray(lines) || !lines.length) throw new Error(`${key} 的 lines 要写成 [{ me: 自己说的话 }, { them: 对方说的话 }, ...]`);
+  for (const l of lines) {
+    if (!short(l.me ?? l.them) || (l.me && l.them)) throw new Error(`${key} 每一句只写 me 或 them，最多 24 个字`);
+    if (l.act !== undefined && !ACTS.includes(l.act)) throw new Error(`${key} 的 act 没有「${l.act}」，可以用：${ACTS.join('、')}`);
+  }
+}
+// 来应征的人：一句打招呼的话，几场面试
+export function checkGuest(def) {
+  if (!short(def.hello)) throw new Error('要有 hello（冒出来时说的话），最多 24 个字');
+  if (!Array.isArray(def.interviews) || !def.interviews.length) throw new Error('要有 interviews，写成 [{ hired: true, lines: [{ me }, { them }] }, ...]');
+  for (const v of def.interviews) checkLines('interviews', v?.lines);
+}
+
+// 一个人的一种样子：外观选得对不对、话有没有太长、画不画得出来
+function checkLook(one, ids) {
+  for (const [key, opts] of Object.entries(OPTIONS)) {
+    const v = one.look?.[key];
+    if (v !== undefined && !Object.hasOwn(opts, v)) throw new Error(`look.${key} 没有「${v}」，可以用：${Object.keys(opts).join('、')}`);
+  }
+  for (const [key, v] of Object.entries(one.look ?? {})) if (/color$|skin/i.test(key)) hex(v);
+  if ([one.laugh ?? '', one.salute?.line ?? ''].some((s) => [...String(s)].length > 24)) throw new Error('laugh 和 salute 的话最多 24 个字');
+  const k = buildPerson(one);
+  const n = k.count();
+  if (n > MAX_POINTS) throw new Error(`小人太复杂了（${n} 个点，上限 ${MAX_POINTS}）`);
+  checkTalk(one, ids);
+  tryLive(one, k);
+  if (one.at && !nums(one.at, 2)) throw new Error('at 要写成 [数字, 数字]');
+  if (one.tall !== undefined && !num(one.tall)) throw new Error('tall 是说的话显示在多高，写数字');
 }
 
 // 会动的配件：每种动作都试跑一次
@@ -54,14 +80,14 @@ function tryLive(def, kit) {
   if (!def.live) return;
   const parts = {};
   (function walk(k) { for (const [name, p] of Object.entries(k.parts)) { parts[name] = fakePart(); walk(p); } })(kit);
-  for (const act of ['idle', 'walk', 'sit', 'talk', ...ACTS]) for (const t of [0, 1.5, 100]) def.live(parts, t, act, 0.016);
+  for (const act of ['idle', 'walk', 'sit', 'talk', 'work', ...ACTS]) for (const t of [0, 1.5, 100]) def.live(parts, t, act, 0.016);
 }
 
 export async function check() {
   const bad = [];
   const warn = [];
   const say = (file, msg) => bad.push(`${file}：${msg}`);
-  const out = { bad, warn, floors: [], things: [], people: [] };
+  const out = { bad, warn, floors: [], things: [], people: [], guests: [] };
   for (const dir of FLOORS) {
     const file = `${dir}/room.js`;
     const room = await load(file).catch((e) => { say(file, `打不开，${e.message}`); return null; });
@@ -99,6 +125,8 @@ export async function check() {
       if (typeof def.build !== 'function') throw new Error('要有 build(k)');
       if (def.music !== undefined && !Array.isArray(def.music)) throw new Error('music 要写成 [一首歌, ...]');
       def.music?.forEach(readSong);
+      if (def.stairs !== undefined && def.stairs !== true && !FLOORS.some((d) => floorId(d) === def.stairs)) throw new Error(`stairs 没有「${def.stairs}」这个房间，可以写 true 或 ${FLOORS.map(floorId).join('、')}`);
+      if (def.cheer !== undefined && !(Array.isArray(def.cheer) && def.cheer.length && def.cheer.every(short))) throw new Error("cheer 要写成 ['一句话', ...]，每句最多 24 个字");
       if (def.stand !== undefined && !nums(def.stand, 2)) throw new Error('stand 要写成 [左右, 前后]');
       if ([...(def.call ?? '')].length > 24) throw new Error('call 最多 24 个字');
       if (def.cage) {
@@ -145,20 +173,19 @@ export async function check() {
       if (!def?.name) throw new Error('要有 name');
       if (def.git !== undefined && !Array.isArray(def.git)) throw new Error("git 要写成 ['名字']");
       if ((def.git ?? []).some((g) => String(g).includes('@'))) throw new Error('git 里不要写邮箱，仓库是公开的，写 Git 名字就好');
-      for (const one of [def, ...(def.below ? [{ ...def, ...def.below }] : [])]) { // 楼上的样子、楼下的样子
-        for (const [key, opts] of Object.entries(OPTIONS)) {
-          const v = one.look?.[key];
-          if (v !== undefined && !Object.hasOwn(opts, v)) throw new Error(`look.${key} 没有「${v}」，可以用：${Object.keys(opts).join('、')}`);
-        }
-        for (const [key, v] of Object.entries(one.look ?? {})) if (/color$|skin/i.test(key)) hex(v);
-        if ([...(one.says ?? []), one.laugh ?? '', one.salute?.line ?? ''].some((s) => [...String(s)].length > 24)) throw new Error('says 每句最多 24 个字');
-        const k = buildPerson(one);
-        if (k.count() > MAX_POINTS) throw new Error('小人太复杂了');
-        checkTalk(one, files('people').map((p) => p.id));
-        tryLive(one, k);
-        if (one.at && !nums(one.at, 2)) throw new Error('at 要写成 [数字, 数字]');
-      }
+      const ids = files('people').map((p) => p.id);
+      for (const one of FLOORS.map((dir) => inRoom(def, floorId(dir))).filter(Boolean)) checkLook(one, ids); // 每个房间里的样子
       out.people.push({ id, def });
+    } catch (e) { say(file, e.message); }
+  }
+  for (const { id, file, okName } of FLOORS.flatMap((dir) => files('guests', dir))) {
+    if (!okName) say(file, '文件名只能用小写英文、数字和 -');
+    try {
+      const def = await load(file);
+      if (!def?.name) throw new Error('要有 name');
+      checkGuest(def);
+      checkLook(def, []);
+      out.guests.push({ id, def });
     } catch (e) { say(file, e.message); }
   }
 
@@ -168,21 +195,21 @@ export async function check() {
     for (const s of seatsOf(placed)) if (!route(map, start, nearestFree(map, s.x, s.y))) warn.push(`小人走不到座位 ${s.key}，旁边被堵住了`);
     for (const j of jobsOf(placed)) if (map.block[cellAt(map, j.x, j.y)] || !route(map, start, cellAt(map, j.x, j.y))) warn.push(`小人走不到 ${j.of} 做事的位置，那里有东西挡着`);
     for (const { id, def } of out.people) {
-      const at = dir === 'room' ? def.at : def.below?.at;
+      const at = inRoom(def, floorId(dir))?.at;
       if (at && map.block[cellAt(map, ...at)]) warn.push(`${def.name}（${id}）一开始站的地方有东西，会自动挪到旁边`);
     }
   }
   return out;
 }
 
-export function report({ bad, warn, things, people }) {
+export function report({ bad, warn, things, people, guests }) {
   for (const w of warn) console.log(`提醒：${w}`);
   if (bad.length) {
     console.log(`\n有 ${bad.length} 个问题要先改好：`);
     for (const b of bad) console.log(`- ${b}`);
     return false;
   }
-  console.log(`检查通过：${things.length} 样东西，${people.length} 个人。`);
+  console.log(`检查通过：${things.length} 样东西，${people.length} 个人${guests.length ? `，${guests.length} 位来应征的` : ''}。`);
   return true;
 }
 

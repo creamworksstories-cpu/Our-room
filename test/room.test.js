@@ -1,18 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Kit, shapes } from '../site/kit.js';
-import { placeAll, problems, walkMap, route, cellAt, nearestFree, seatsOf, jobsOf, cageOf, resetOf, shock, fry } from '../site/layout.js';
-import { check, checkTalk, tryBuild } from '../tools/check.mjs';
+import { placeAll, problems, walkMap, route, cellAt, nearestFree, seatsOf, jobsOf, cageOf, resetOf, shock, fry, inRoom } from '../site/layout.js';
+import { check, checkGuest, checkTalk, tryBuild } from '../tools/check.mjs';
 import { readTune, readSong } from '../site/music.js';
 
 const room = { size: [10, 10], height: 4, door: { wall: 'left', at: 7.6 } };
 const thing = (id, def) => ({ id, def: { name: id, build() {}, ...def } });
 const issues = (...t) => problems(placeAll(t), room);
 
-test('楼上和地下室都没有问题', async () => {
+test('每个房间都没有问题', async () => {
   const r = await check();
   assert.deepEqual(r.bad, []);
-  assert.deepEqual(r.floors.map((f) => f.dir), ['room', 'room/basement']);
+  assert.deepEqual(r.floors.map((f) => f.dir), ['room', 'room/basement', 'room/hall']);
   for (const f of r.floors) assert.ok(f.placed.length > 0, f.dir);
 });
 
@@ -146,6 +146,32 @@ test('小人说的话和聊的天，写错会报出来', () => {
   assert.throws(() => checkTalk(chat({ me: '一', act: 'work' }), ['mei']), /act/);
   assert.throws(() => checkTalk(chat(), ['mei']), /lines/);
   assert.throws(() => checkTalk({ poked: '干嘛？' }, []), /poked/);
+});
+
+test('每个房间里的样子：客厅照本来的，其他房间看有没有写', () => {
+  const def = { name: '阿明', at: [1, 1], below: { at: [2, 2] }, hall: { at: [3, 3], name: '盟主' } };
+  assert.deepEqual(inRoom(def, 'room').at, [1, 1]);
+  assert.deepEqual([inRoom(def, 'basement').at, inRoom(def, 'basement').name], [[2, 2], '阿明']);
+  assert.deepEqual([inRoom(def, 'hall').at, inRoom(def, 'hall').name], [[3, 3], '盟主']);
+  assert.equal(inRoom({ name: '阿明' }, 'hall'), null);
+});
+
+test('盟主厅：椅子留给应征者，坐得下所有人，每个人都有机会被录取', async () => {
+  const { floors, guests } = await check();
+  const { placed } = floors.find((f) => f.dir === 'room/hall');
+  const seats = seatsOf(placed);
+  assert.ok(seats.filter((s) => s.reserved).length >= guests.length, '椅子要比应征的人多，不然有人永远坐不到');
+  assert.ok(seats.some((s) => !s.reserved), '盟主自己也要有位子');
+  for (const g of guests) assert.ok(g.def.interviews.some((v) => v.hired), `${g.def.name} 永远不会被录取`);
+  for (const p of placed) if (p.def.summons) assert.ok(jobsOf(placed).some((j) => j.of === p.key));
+});
+
+test('应征的人写错会报出来', () => {
+  const ok = { hello: '你好', interviews: [{ hired: true, lines: [{ me: '你好' }, { them: '录取！' }] }] };
+  checkGuest(ok);
+  assert.throws(() => checkGuest({ ...ok, hello: undefined }), /hello/);
+  assert.throws(() => checkGuest({ ...ok, interviews: [] }), /interviews/);
+  assert.throws(() => checkGuest({ ...ok, interviews: [{ hired: true, lines: [{ me: '长'.repeat(25) }] }] }), /24/);
 });
 
 test('画错的东西会报出来', () => {
