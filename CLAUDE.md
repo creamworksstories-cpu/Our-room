@@ -59,7 +59,7 @@
 
 点客厅的传送阵或按「去盟主厅」就到「朱拉大森林盟主厅」：Yuki 假扮盟主，在这里招募暗黑使者和魔王。那是 Yuki 的地方，别人没点名就不要动。
 - 设定在 `room/hall/room.js`，东西放 `room/hall/things/`。直接看：http://localhost:8420/#hall 。
-- **来应征的人**放 `room/hall/guests/`，一人一个文件，欢迎新增。造型和小人写法一样（`look`、`wear`、`live`、`says`、`poked`），再加 `hello`（冒出来时说的话）、`interviews: [{ hired: true, lines: [{ me: '……' }, { them: '录取！', act: 'laugh' }] }]`（随机抽一场，`me` 是应征的人，`them` 是 Yuki，`hired` 是有没有录取）、`tall`（帽子很高时，说的话显示在多高）。照抄 `mushroom-lord.js`。只写原创角色，不要照搬动画里的人物。
+- **来应征的人**放 `room/hall/guests/`，一人一个文件，欢迎新增。造型和小人写法一样（`look`、`wear`、`live`、`says`、`poked`），再加 `hello`（冒出来时说的话）、`interviews: [{ hired: true, lines: [{ me: '……' }, { them: '录取！', act: 'laugh' }] }]`（随机抽一场，`me` 是应征的人，`them` 是 Yuki，`hired` 是有没有录取）、`tall`（帽子很高时，说的话显示在多高）。照抄 `stone-guard.js`。只写原创角色，不要照搬动画里的人物。现在这六位是一套：`true-chief.js` 橡果是正牌盟主、Yuki 的死党，其他五位都认识橡果。
 - 流程：法阵（`summons: true`）被点到或 Yuki 去用 → 冒出一位 → 写了 `recruiter: ['来了来了！']` 的人走过来面试 → 招募处（`stamps: true`）盖章 → 录取就去坐 `reserved: true` 的椅子。六张椅子坐满，或大家都来过了，再点一次法阵就开宴会（圆桌 `council: true`），吃完各自离开、从头来过。
 - 这几样东西的 `live` 会多拿到一个参数：椅子是 `{ taken }`，招募处和圆桌是 `{ hired, last, feast }`。
 
