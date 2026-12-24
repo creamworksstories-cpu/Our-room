@@ -95,12 +95,12 @@ export function moveIn(people, placed, room, still, use) {
       if (to !== undefined && away(to) < Infinity) [p.x, p.y] = cellPos(map, to);
     }
   }
-  function release(t, line) {
+  function release(t, line, act = 'ouch') {
     stare = null;
     for (const p of folk) {
       Object.assign(p, { until: t + 1.6, sneakAt: Math.max(p.sneakAt, t + 8) });
       if (!line) continue;
-      if (p.act !== 'sit') p.act = 'ouch';
+      if (p.act !== 'sit') p.act = act;
       say(p, line, t);
     }
   }

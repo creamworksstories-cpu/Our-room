@@ -3,7 +3,7 @@ import * as THREE from 'three';
 
 const VERT = 'varying vec2 uv0; void main(){ uv0 = uv; gl_Position = vec4(position.xy, 0., 1.); }';
 
-const NOISE = `
+export const NOISE = `
 float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(hash(i), hash(i + vec2(1., 0.)), f.x), mix(hash(i + vec2(0., 1.)), hash(i + vec2(1., 1.)), f.x), f.y); }
 vec2 way(vec2 p){ float a = hash(p) * 6.2832; return vec2(cos(a), sin(a)); }
@@ -182,7 +182,8 @@ void main(){
 }
 `;
 
-export function buildFace(renderer) {
+// face：要画哪一张脸，没给就是门后面那张
+export function buildFace(renderer, face = FACE) {
   const lens = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   const pane = new THREE.PlaneGeometry(2, 2);
   const target = new THREE.WebGLRenderTarget(8, 8, { depthBuffer: false });
@@ -196,7 +197,7 @@ export function buildFace(renderer) {
     s.add(m);
     return s;
   };
-  const faceScene = scene(u, FACE, false);
+  const faceScene = scene(u, face, false);
   const cover = scene(c, COVER, true);
   const ratio = renderer.getPixelRatio();
 

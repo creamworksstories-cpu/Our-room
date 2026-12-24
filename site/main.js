@@ -7,6 +7,7 @@ import { buildShell, buildGrid } from './shell.js';
 import { moveIn } from './life.js';
 import { playMusic } from './music.js';
 import { buildDoor, haunt } from './door.js';
+import { buildScare } from './button-scare.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
@@ -132,6 +133,8 @@ export async function start(manifest, base) {
   let touched = false;
   let rise = 0; // 上下楼的时候，镜头离原来的高度多远
   let ghost = null; // 门后面的东西，下面才准备好
+  let trap = null;  // 红按钮的下场，也是下面才准备好
+  const busy = () => ghost?.playing() || trap?.playing(); // 正在吓人，别的都不能按
   const fitZoom = () => {
     const { bounds } = here;
     const wide = size[0] > 860;
@@ -174,6 +177,7 @@ export async function start(manifest, base) {
     size = [innerWidth, innerHeight];
     renderer.setSize(...size, false);
     ghost?.resize(...size);
+    trap?.resize(...size);
     if (touched) aim(); else fit();
   }
   addEventListener('resize', resize);
@@ -201,6 +205,7 @@ export async function start(manifest, base) {
     if (!chosen) return;
     chosen.view?.highlight(true);
     if (chosen.kind === 'thing') poke(chosen.view);
+    if (chosen.place?.def.trap) trap.press(chosen.place, t);
     card.replaceChildren();
     const row = (t) => card.append(el('span', '', t));
     if (chosen.kind === 'tile') {
@@ -228,7 +233,7 @@ export async function start(manifest, base) {
   const fingers = new Map();
   let moved = 0;
   let pinch = 0;
-  canvas.addEventListener('pointerdown', (e) => { if (ghost?.playing()) return; canvas.setPointerCapture(e.pointerId); fingers.set(e.pointerId, [e.clientX, e.clientY]); if (fingers.size === 1) moved = 0; pinch = 0; });
+  canvas.addEventListener('pointerdown', (e) => { if (busy()) return; canvas.setPointerCapture(e.pointerId); fingers.set(e.pointerId, [e.clientX, e.clientY]); if (fingers.size === 1) moved = 0; pinch = 0; });
   canvas.addEventListener('pointermove', (e) => {
     const was = fingers.get(e.pointerId);
     if (!was) { if (e.pointerType === 'mouse') canvas.classList.toggle('point', !!hit(e.clientX, e.clientY)); return; }
@@ -260,8 +265,8 @@ export async function start(manifest, base) {
   };
   canvas.addEventListener('pointerup', lift);
   canvas.addEventListener('pointercancel', lift);
-  canvas.addEventListener('wheel', (e) => { e.preventDefault(); if (!ghost?.playing()) zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015))); }, { passive: false });
-  addEventListener('keydown', (e) => { if (e.key === 'Escape') { ghost?.stop(t); choose(null); openNews(false); } });
+  canvas.addEventListener('wheel', (e) => { e.preventDefault(); if (!busy()) zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015))); }, { passive: false });
+  addEventListener('keydown', (e) => { if (e.key === 'Escape') { ghost?.stop(t); trap?.stop(t); choose(null); openNews(false); } });
 
   // ---- 按钮 ----
   const hour = new Date().getHours() + new Date().getMinutes() / 60;
@@ -321,7 +326,8 @@ export async function start(manifest, base) {
     fit();
   }
   function go() {
-    if (ride || ghost?.playing()) return;
+    if (ride || busy()) return;
+    trap.stop(t);
     document.body.classList.add('ready');
     choose(null);
     const to = here === upstairs ? basement : upstairs;
@@ -372,35 +378,41 @@ export async function start(manifest, base) {
     e.style.transform = `translate(${Math.round(left)}px, ${Math.round(bottom ? Math.max(8, y - e.offsetHeight - 10) : y)}px)`;
   };
 
-  // ---- 门 ----
+  // ---- 门和红按钮 ----
+  const words = $('whisper');
+  const stage = {
+    renderer, toScreen,
+    sound: music.sound,
+    zoom: () => view.zoom,
+    // 没给位置就回传现在的镜头；给了 to 就从 from 往那里靠近 k
+    camera(set, k, from, to) {
+      if (to) {
+        const [x, y] = flatten(...to);
+        const close = Math.max(from.zoom, Math.min(size[0] / 3, size[1] / 3.5));
+        Object.assign(view, { x: from.x + (x - from.x) * k, y: from.y + (y - from.y) * k, zoom: from.zoom * (close / from.zoom) ** k });
+        aim();
+      } else if (set) {
+        Object.assign(view, set);
+        touched = set.touched;
+        if (touched) aim(); else fit();
+      }
+      return { ...view, touched };
+    },
+    shut(on) { choose(null); music.hush(on); document.body.classList.toggle('hush', on); },
+    whisper(text) { words.hidden = !text; words.textContent = text ?? ''; },
+  };
   if (door) {
     const tap = el('div', 'say');
-    const words = $('whisper');
     ghost = haunt(door, {
-      renderer, life: upstairs.life, toScreen,
-      sound: music.sound,
-      zoom: () => view.zoom,
-      // 没给位置就回传现在的镜头；给了 to 就从 from 往那里靠近 k
-      camera(set, k, from, to) {
-        if (to) {
-          const [x, y] = flatten(...to);
-          const close = Math.max(from.zoom, Math.min(size[0] / 3, size[1] / 3.5));
-          Object.assign(view, { x: from.x + (x - from.x) * k, y: from.y + (y - from.y) * k, zoom: from.zoom * (close / from.zoom) ** k });
-          aim();
-        } else if (set) {
-          Object.assign(view, set);
-          touched = set.touched;
-          if (touched) aim(); else fit();
-        }
-        return { ...view, touched };
-      },
-      shut(on) { choose(null); music.hush(on); document.body.classList.toggle('hush', on); },
+      ...stage,
+      life: upstairs.life,
       bubble(text) { if (text) { tap.textContent = text; upstairs.layer.append(tap); } else tap.remove(); },
-      whisper(text) { words.hidden = !text; words.textContent = text ?? ''; },
     }, still);
     ghost.resize(...size);
     ghost.tap = tap;
   }
+  trap = buildScare({ ...stage, life: basement.life, wake() { for (const v of basement.views) if (!v.place.def.trap) poke(v); } }, still);
+  trap.resize(...size);
 
   enter(location.hash === '#basement' ? basement : upstairs);
 
@@ -419,14 +431,15 @@ export async function start(manifest, base) {
     music.step();
     for (const v of views) {
       v.tick(t, night);
-      if (v.place.def.live && !dead.has(v)) { try { v.place.def.live(v.parts, t, night, t - v.poked); } catch (e) { console.error(v.place.key, e); dead.add(v); } }
+      if (v.place.def.live && !dead.has(v)) { try { v.place.def.live(v.parts, t, night, t - v.poked, v.place.def.trap ? trap.since() : undefined); } catch (e) { console.error(v.place.key, e); dead.add(v); } }
     }
     if (here === upstairs) {
       door?.view.tick(t, night);
       ghost?.step(dt, t, night);
-    }
+    } else trap.step(dt, t);
     renderer.render(scene, camera);
     ghost?.draw();
+    trap.draw();
     for (const p of life.folk) {
       const [x, y] = toScreen(p.x, p.h, p.y);
       put(p.tag, x, y + 6);

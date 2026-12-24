@@ -37,12 +37,14 @@ function history() {
   for (const block of raw.split('\x01').slice(1)) {
     const [head, ...rest] = block.split('\n');
     const [who, when, what] = head.split('\x1f');
-    commits.push({ who, when, what });
+    const quiet = what.startsWith('悄悄'); // 想给大家惊喜的改动，网站上不提
+    if (!quiet) commits.push({ who, when, what });
     for (const l of rest) {
       const [status, a, b] = l.split('\t');
       if (!a) continue;
       const now = alias.get(b ?? a) ?? b ?? a;
       if (b) alias.set(a, now);
+      if (quiet) continue;
       const f = byFile.get(now) ?? {};
       f.changed ??= { who, when };
       if (status === 'A') f.added ??= { who, when };

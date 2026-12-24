@@ -115,6 +115,8 @@ test('两个人一起改', async (t) => {
 
   await t.test('打包后的网站知道谁加的、谁改的，而且不含邮箱', () => {
     git(a, 'pull', '--rebase', 'origin', 'main');
+    writeFileSync(join(a, 'room/things/pot.js'), box('大锅', '3, 5'));
+    git(a, 'commit', '-am', '悄悄换了锅');
     const r = run(a, 'build');
     assert.equal(r.code, 0, r.out);
     const raw = readFileSync(join(a, 'dist/manifest.json'), 'utf8');
@@ -123,7 +125,9 @@ test('两个人一起改', async (t) => {
     assert.equal(by.dog.added.who, '阿明');
     assert.equal(by.cat.added.who, 'mei');
     assert.ok(m.basement.every((x) => readFileSync(join(a, 'dist', m.base, x.file), 'utf8').length > 0));
-    assert.equal(m.changes[0].what, '加了一口锅');
+    assert.equal(m.changes[0].what, '加了一口锅'); // 「悄悄」开头的改动不写出来
+    assert.doesNotMatch(raw, /悄悄/);
+    assert.equal(by.pot.changed.when, by.pot.added.when);
     assert.doesNotMatch(raw, /@/);
     assert.ok(readFileSync(join(a, 'dist', m.base, 'site/main.js'), 'utf8').length > 0);
   });
