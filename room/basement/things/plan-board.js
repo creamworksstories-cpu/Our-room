@@ -1,3 +1,5 @@
+const LIREN = '#ffab3d'; // Liren 的粉笔颜色
+
 export default {
   name: '统治世界计划',
   wall: 'left',
@@ -20,7 +22,8 @@ export default {
         c.fillRect(34, 31, w - 68, 2);
         c.textAlign = 'left';
         font(14.5);
-        [['养章鱼宝宝', 1], ['唤醒缝合熊', 1], ['抓回三号', 0], ['霸占沙发', 0], ['统治世界', 0]].forEach(([text, done], i) => {
+        // 0 还没做，1 阿桄打的勾，2 Liren 偷偷用橘色粉笔打的勾
+        [['养章鱼宝宝', 1], ['唤醒缝合熊', 1], ['抓回三号', 2], ['霸占沙发', 2], ['统治世界', 0]].forEach(([text, done], i) => {
           const y = 53 + i * 21;
           c.strokeStyle = '#f4f1e4';
           c.lineWidth = 1.8;
@@ -28,7 +31,7 @@ export default {
           c.fillStyle = '#f4f1e4';
           c.fillText(text, 31, y);
           if (!done) return;
-          c.strokeStyle = '#9dff57';
+          c.strokeStyle = done === 2 ? LIREN : '#9dff57';
           c.lineWidth = 3;
           c.beginPath(); c.moveTo(14, y - 7); c.lineTo(18, y - 1); c.lineTo(27, y - 14); c.stroke();
         });
@@ -42,7 +45,14 @@ export default {
         c.fill();
         c.fillStyle = '#ff8a9a';
         font(13);
-        c.fillText('← 我的', 146, 140);
+        c.fillText('← 我的', 106, 141);
+        // 「我的」被划掉，旁边改成 Liren 的
+        c.strokeStyle = LIREN;
+        c.lineWidth = 2.6;
+        c.lineCap = 'round';
+        c.beginPath(); c.moveTo(119, 139); c.lineTo(149, 133); c.moveTo(120, 133); c.lineTo(148, 140); c.stroke();
+        c.fillStyle = LIREN;
+        c.fillText('Liren 的', 153, 141);
       },
     });
     for (const [x, c] of [[-0.5, 'white'], [-0.36, 'mango']]) k.box(c, [0.12, 0.035, 0.035], [x, 0.06, 0.1], { round: 0.012 });
