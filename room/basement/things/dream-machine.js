@@ -49,15 +49,27 @@ function show(c, w, h, t) {
   c.fillRect(9, 17, 48, 6);
   c.fillRect(9, 63, 48, 7);
   const y = 40 + Math.sin(t * 7) * 1.2;
-  c.fillStyle = '#2b3563';
+  c.fillStyle = '#f3f0ea';
   c.beginPath(); c.roundRect(27, y + 7, 12, 14, 4); c.fill();
-  dot(c, '#aeabc4', 33, y - 1, 11.5, 11);
-  dot(c, '#dfad86', 33, y + 2, 8.6, 7.6);
+  // 科学怪人的头：凌乱的银白头发，刘海盖住一只眼睛
+  c.fillStyle = '#cbe3f0';
+  c.beginPath();
+  [[22, y + 3], [21, y - 8], [26, y - 8], [27, y - 15], [32, y - 11], [37, y - 16], [39, y - 9], [45, y - 10], [44, y + 7], [22, y + 7]].forEach((p) => c.lineTo(...p));
+  c.closePath();
+  c.strokeStyle = '#3d3147';
+  c.lineWidth = 2.4;
+  c.stroke();
+  c.fill();
+  dot(c, '#e6e4e6', 33, y + 2, 9, 7.6);
   c.strokeStyle = '#3d3147';
   c.lineWidth = 1.6;
   c.beginPath();
   for (const x of [29.5, 36.5]) { c.moveTo(x - 1.8, y); c.lineTo(x + 1.8, y + 3.4); c.moveTo(x + 1.8, y); c.lineTo(x - 1.8, y + 3.4); }
   c.stroke();
+  c.fillStyle = '#cbe3f0';
+  c.beginPath();
+  [[23, y - 5], [25, y + 5], [27.5, y - 2], [30.5, y + 4], [33, y - 3], [36, y - 1], [38, y - 4], [42, y + 1], [43, y - 5], [33, y - 11]].forEach((p) => c.lineTo(...p));
+  c.fill();
   c.strokeStyle = '#ffef7a';
   c.lineWidth = 2.6;
   c.beginPath();
