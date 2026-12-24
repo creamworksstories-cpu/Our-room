@@ -9,6 +9,8 @@ const SPEED = 1.35;
 const BACK = 1.2; // 恶作剧时站在对方背后多远
 const SOOT = [1, 0.55, 0.24, 0.035]; // 没烧到 → 烧焦，颜色剩下几成
 const FRONT = 1.5; // 举牌鞠躬时站在对方面前多远
+const NEAR = 1.25; // 聊天时站在对方面前多远
+const LINE = 2.3;  // 聊天时一句话显示几秒
 
 // use(哪样东西)：有小人用了它
 export function moveIn(people, placed, room, still, use) {
@@ -21,7 +23,7 @@ export function moveIn(people, placed, room, still, use) {
     const view = toObject(buildPerson(def), { shaded: false });
     const at = def.at ?? [room.size[0] / 2 + i, room.size[1] / 2];
     const [x, y] = cellPos(map, nearestFree(map, ...at));
-    return { id, def, view, x, y, h: 0, face: 0.4 + i * 0.6, act: 'idle', path: [], seat: null, goal: null, until: rand(1, 4), seed: i + 1, line: null, sayAt: rand(3, 9) + i * 4, sneakAt: rand(5, 10), hailAt: rand(1, 4) };
+    return { id, def, view, x, y, h: 0, face: 0.4 + i * 0.6, act: 'idle', path: [], seat: null, goal: null, until: rand(1, 4), seed: i + 1, line: null, sayAt: rand(3, 9) + i * 4, sneakAt: rand(5, 10), hailAt: rand(1, 4), chatAt: rand(6, 12) };
   });
   for (const p of folk) {
     // 被关起来的人：待在里面拍玻璃，手上的东西也被没收
@@ -39,6 +41,7 @@ export function moveIn(people, placed, room, still, use) {
   for (const p of folk) {
     p.prey = folk.find((q) => q !== p && !q.cage && q.id === p.def.sneak?.who);
     p.lord = folk.find((q) => q !== p && q.id === p.def.salute?.who);
+    p.chats = (p.def.chats ?? []).map((chat) => ({ chat, q: folk.find((q) => q !== p && !q.cage && q.id === chat.who) })).filter((c) => c.q);
   }
 
   const say = (p, line, t) => { if (line) Object.assign(p, { line, hush: t + 2.5, sayAt: Math.max(p.sayAt, t + 6) }); };
@@ -98,29 +101,82 @@ export function moveIn(people, placed, room, still, use) {
     if (!p.path.length) p.want = toward(p, q);
   }
 
+  const talking = (r) => r.scene || folk.some((o) => o.scene?.q === r);
   // 遇到 lord：对方停下来，走到对方面前，准备举牌
   function greet(p, t) {
     const q = p.lord;
-    if (t < p.hailAt || !['idle', 'walk', 'wave'].includes(p.act) || !['idle', 'walk', 'wave', 'sit'].includes(q.act) || Math.hypot(q.x - p.x, q.y - p.y) > 4.5) return;
+    if (t < p.hailAt || talking(p) || talking(q) || !['idle', 'walk', 'wave'].includes(p.act) || !['idle', 'walk', 'wave', 'sit'].includes(q.act) || Math.hypot(q.x - p.x, q.y - p.y) > 4.5) return;
     p.hailAt = t + 1.5; // 走不到的话，过一会儿再看
+    approach(p, q, FRONT, { hail: true }, 'idle', t);
+  }
+  // 走到 q 面前 far 远的地方，到了再做 goal；q 摆出 wait 的样子等着
+  function approach(p, q, far, goal, wait, t) {
     // 对方坐着就只能站在正前方；站着就先挑从画面上看得清楚的方向
     for (const f of q.act === 'sit' ? [q.face] : [Math.PI, -Math.PI / 2, 0, Math.PI / 2]) {
-      const spot = [q.x + Math.sin(f) * FRONT, q.y + Math.cos(f) * FRONT];
+      const spot = [q.x + Math.sin(f) * far, q.y + Math.cos(f) * far];
       if (!isFree(spot) || folk.some((r) => r !== p && r !== q && Math.hypot(r.x - spot[0], r.y - spot[1]) < 0.8)) continue;
       const path = route(map, nearestFree(map, p.x, p.y), cellAt(map, ...spot));
       if (!path) continue;
-      Object.assign(p, { act: 'walk', path: [...path.slice(1), spot], goal: { hail: true } });
-      Object.assign(q, q.act === 'sit' ? { until: Math.max(q.until, t + 12) } : { act: 'idle', path: [], goal: null, want: f, until: t + 12 });
-      return;
+      Object.assign(p, { act: 'walk', path: [...path.slice(1), spot], goal });
+      Object.assign(q, q.act === 'sit' ? { until: Math.max(q.until, t + 12) } : { act: wait, path: [], goal: null, want: f, until: t + 12 });
+      return true;
     }
+    return false;
+  }
+
+  // 聊天：有空的时候走到认识的人面前，照 chats 里写的一人一句
+  const OPEN = ['idle', 'walk', 'wave'];
+  const CHAT = ['talk', 'laugh', 'wave', 'stab', 'ouch', 'sit'];
+  const taken = (r) => r.goal?.hail || r.goal?.press || r.goal?.chat;
+  function chat(p, t) {
+    if (t < p.chatAt || p.scene || !OPEN.includes(p.act) || taken(p)) return;
+    p.chatAt = t + 2; // 没找到人，过一会儿再看
+    const near = p.chats.filter(({ chat, q }) => chat !== p.told && [...OPEN, 'sit'].includes(q.act) && !taken(q) && !talking(q) && Math.hypot(q.x - p.x, q.y - p.y) < 6);
+    if (!near.length) return;
+    const { chat, q } = pick(near);
+    approach(p, q, NEAR, { chat, q }, 'talk', t);
+  }
+  function converse(p, t) {
+    const { chat, q } = p.scene;
+    if (t < p.scene.next) return;
+    const line = chat.lines[p.scene.at++];
+    if (!line || !CHAT.includes(q.act)) return part(p, t);
+    const [who, other] = line.me ? [p, q] : [q, p];
+    other.line = null;
+    say(who, line.me ?? line.them, t);
+    who.hush = t + LINE;
+    for (const r of [p, q]) {
+      if (r.act !== 'sit') Object.assign(r, { act: r === who ? line.act ?? 'talk' : 'talk', want: toward(r, r === p ? q : p) });
+      r.until = t + LINE + 3;
+    }
+    p.scene.next = t + LINE;
+  }
+  // 聊完了，各走各的
+  function part(p, t) {
+    const { chat, q } = p.scene;
+    Object.assign(p, { scene: null, told: chat, act: 'idle', until: t + rand(0.5, 1.5), chatAt: t + rand(12, 22) });
+    if (q.act === 'sit') q.until = t + rand(3, 8);
+    else if (CHAT.includes(q.act)) Object.assign(q, { act: 'idle', until: t + rand(1, 2) });
+  }
+
+  // 有访客点了他：停下来回一句。回传那句话，给卡片显示
+  function tap(p, t) {
+    if (!p.def.poked?.length || p.cage || stare) return null;
+    if (p.scene) part(p, t);
+    if (!still && [...OPEN, 'laugh', 'talk'].includes(p.act)) Object.assign(p, { act: 'laugh', path: [], goal: null, want: Math.PI / 4, until: t + 2.6 });
+    const line = pick(p.def.poked.filter((l) => l !== p.answer));
+    say(p, p.answer = line ?? p.def.poked[0], t);
+    return p.line;
   }
   // 先举牌，再鞠躬喊一声，最后站直
   function hail(p, t) {
+    if (p.replyAt && t > p.replyAt) { p.replyAt = 0; p.line = null; say(p.lord, pick(p.lord.def.hailed), t); }
     if (p.act === 'bow') { if (t > p.until - 0.9) p.act = 'raise'; return; }
     if (p.bowAt && t > p.bowAt) {
       Object.assign(p, { act: 'bow', bowAt: 0 });
       say(p, p.def.salute.line, t);
       if (p.lord.act === 'idle') p.lord.act = 'wave';
+      if (p.lord.def.hailed?.length) p.replyAt = t + 1.5;
     } else if (t > p.until) Object.assign(p, { act: 'idle', until: t + rand(1, 2), hailAt: t + rand(15, 30) });
   }
 
@@ -155,7 +211,7 @@ export function moveIn(people, placed, room, still, use) {
     const going = p.helper && (p.helper.goal?.press === p || (p.helper.pressing === p && p.helper.act === 'work'));
     if (!b || stare || going || t < p.doneAt + 2 || t < (p.askAt ?? 0)) return;
     p.askAt = t + 0.5;
-    const free = folk.filter((q) => !q.cage && ['idle', 'walk', 'wave', 'sit', 'laugh'].includes(q.act) && !q.goal?.hail);
+    const free = folk.filter((q) => !q.cage && ['idle', 'walk', 'wave', 'sit', 'laugh'].includes(q.act) && !q.goal?.hail && !talking(q));
     free.sort((a, c) => Math.hypot(a.x - b.x, a.y - b.y) - Math.hypot(c.x - b.x, c.y - b.y));
     for (const q of free) {
       const here = nearestFree(map, q.x, q.y);
@@ -197,7 +253,7 @@ export function moveIn(people, placed, room, still, use) {
   let stare = null;
   function hold([x, y]) {
     stare = { x, y };
-    for (const p of folk) Object.assign(p, { act: p.cage || p.act === 'sit' ? p.act : 'idle', path: [], goal: null, hit: 0, line: null });
+    for (const p of folk) Object.assign(p, { act: p.cage || p.act === 'sit' ? p.act : 'idle', path: [], goal: null, scene: null, hit: 0, line: null });
   }
   // 离那个地方太近的人，挪到 far 以外
   function aside(far) {
@@ -221,18 +277,25 @@ export function moveIn(people, placed, room, still, use) {
   function step(dt, t) {
     for (const p of folk) {
       if (p.lord && !stare && !still) greet(p, t);
+      if (p.chats.length && !stare && !still) chat(p, t);
       if (p.cage) {
         suffer(p, dt, t);
       } else if (stare) {
         if (p.act !== 'sit') p.want = toward(p, stare);
         p.sayAt = Math.max(p.sayAt, t + 3);
+      } else if (p.scene) {
+        converse(p, t);
       } else if (p.act === 'walk') {
         move(p, SPEED * dt);
         if (!p.path.length) {
           if (p.goal?.hail) {
             const met = Math.hypot(p.lord.x - p.x, p.lord.y - p.y) < FRONT + 0.4;
-            Object.assign(p, { goal: null, want: toward(p, p.lord), act: met ? 'raise' : 'idle', bowAt: t + 1.4, until: t + (met ? 4.8 : 1) });
+            Object.assign(p, { goal: null, want: toward(p, p.lord), act: met ? 'raise' : 'idle', replyAt: 0, bowAt: t + 1.4, until: t + (met ? 4.8 : 1) });
             if (met) p.lord.until = Math.max(p.lord.act === 'sit' ? p.lord.until : 0, t + 5);
+          } else if (p.goal?.chat) {
+            const { chat, q } = p.goal;
+            const met = ['talk', 'sit'].includes(q.act) && Math.hypot(q.x - p.x, q.y - p.y) < NEAR + 0.4;
+            Object.assign(p, { goal: null, act: met ? 'talk' : 'idle', want: toward(p, q), until: t + 1, scene: met ? { chat, q, at: 0, next: t + 0.4 } : null });
           } else if (p.goal?.press) {
             const { button } = p.goal.press;
             Object.assign(p, { x: button.x, y: button.y, want: button.face, pressing: p.goal.press, job: button.key, goal: null, act: 'work', until: t + 1.3 });
@@ -269,8 +332,9 @@ export function moveIn(people, placed, room, still, use) {
       p.view.object.position.set(p.x, p.h, p.y);
       p.view.object.rotation.y = p.face;
       pose(p.view.parts, p.act, t, p.seed);
+      if (p.def.live && !p.dead) { try { p.def.live(p.view.parts, t, p.act, dt); } catch (e) { console.error(p.id, e); p.dead = true; } }
     }
   }
-  return { folk, step, hold, aside, release, rattle, inside };
+  return { folk, step, hold, aside, release, rattle, inside, tap };
 }
 

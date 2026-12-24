@@ -129,6 +129,10 @@ export default {
 手上拿的东西画在 `body.parts.armR.part('held', [-0.105, -0.26, 0.04])` 里，会跟着右手动。
 想让他恶作剧，加 `sneak: { who: 'owner', start: '嘘……', ouch: '💥 哎哟！', end: '嘿嘿嘿' }`：他会偷偷跟着 `who`（对方的文件名），趁对方没看到戳一下，对方会跳起来。三句话分别是开始跟、对方被戳到、得手后说的。
 想让他遇到某人就举牌鞠躬，加 `salute: { who: 'friend', line: '盟主！' }`，再用 `body.part('sign', [0, 0.8, 0.02])` 画牌子（平时会自动收起来）。照抄 `aguang.js`。
+被举牌的人加 `hailed: ['免礼！']` 就会回话。
+想让他被访客点到时回一句、举手大笑，加 `poked: ['干嘛？', ...]`。
+想让他主动找人聊天，加 `chats: [{ who: 'owner', lines: [{ me: '在吗？' }, { them: '在', act: 'wave' }] }]`：他会走到 `who` 面前，一人一句。`me` 是他说的，`them` 是对方说的，`act` 可以是 `laugh` 大笑、`wave` 招手、`stab` 往前戳、`ouch` 跳起来。以上每句最多 24 个字。
+想让身上的东西会动（宠物、翅膀），在 `wear({ head, body, kit })` 里用 `kit.part('名字', [x, y, z])` 画，再加 `live(parts, t, act, dt)` 去移动它；`act` 是他正在做的动作。照抄 `friend.js` 的两只小飞龙。
 想让他也出现在地下室，加 `below: { at, look, says, laugh, wear }`：里面写了的，在楼下会换掉原来的；`laugh` 是做完事大笑时说的话。照抄 `aguang.js`。
 新朋友加入，就新增一个文件。
 

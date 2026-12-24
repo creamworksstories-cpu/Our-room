@@ -217,7 +217,8 @@ export async function start(manifest, base) {
       row(night ? '锁住了' : '白天打不开，晚上再来看看');
     } else if (chosen.kind === 'person') {
       card.append(el('b', '', chosen.person.def.name));
-      row('住在这里');
+      const line = here.life.tap(chosen.person, t);
+      row(line ? `「${line}」` : '住在这里');
     } else {
       const { place } = chosen;
       const r = here.records.get(place.id) ?? {};

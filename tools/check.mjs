@@ -16,7 +16,9 @@ const fakeCanvas = () => {
   return any;
 };
 const xyz = () => ({ x: 0, y: 0, z: 0, set() {}, setScalar() {} });
-const fakePart = () => ({ position: xyz(), rotation: xyz(), scale: xyz(), visible: true });
+const fakePart = () => ({ position: xyz(), rotation: xyz(), scale: xyz(), visible: true, userData: {} });
+const ACTS = ['laugh', 'wave', 'stab', 'ouch']; // 聊天时可以做的动作
+const short = (s) => typeof s === 'string' && s && [...s].length <= 24;
 
 export function tryBuild(def) {
   const k = new Kit();
@@ -31,6 +33,28 @@ export function tryBuild(def) {
   })(k);
   for (const t of [0, 1.5, 100]) for (const since of [Infinity, 0.5, 3]) def.live?.(parts, t, t > 1, since);
   return k;
+}
+
+// 小人会说的话、会聊的天，写错就报出来
+export function checkTalk(def, ids) {
+  for (const key of ['poked', 'hailed']) if (def[key] !== undefined && !(Array.isArray(def[key]) && def[key].every(short))) throw new Error(`${key} 要写成 ['一句话', ...]，每句最多 24 个字`);
+  if (def.chats !== undefined && !Array.isArray(def.chats)) throw new Error('chats 要写成 [{ who, lines }, ...]');
+  for (const c of def.chats ?? []) {
+    if (!ids.includes(c?.who)) throw new Error(`chats 的 who 没有「${c?.who}」这个人，要写 room/people/ 里的文件名`);
+    if (!Array.isArray(c.lines) || !c.lines.length) throw new Error('chats 的 lines 要写成 [{ me: 自己说的话 }, { them: 对方说的话 }, ...]');
+    for (const l of c.lines) {
+      if (!short(l.me ?? l.them) || (l.me && l.them)) throw new Error('chats 每一句只写 me 或 them，最多 24 个字');
+      if (l.act !== undefined && !ACTS.includes(l.act)) throw new Error(`chats 的 act 没有「${l.act}」，可以用：${ACTS.join('、')}`);
+    }
+  }
+}
+
+// 会动的配件：每种动作都试跑一次
+function tryLive(def, kit) {
+  if (!def.live) return;
+  const parts = {};
+  (function walk(k) { for (const [name, p] of Object.entries(k.parts)) { parts[name] = fakePart(); walk(p); } })(kit);
+  for (const act of ['idle', 'walk', 'sit', 'talk', ...ACTS]) for (const t of [0, 1.5, 100]) def.live(parts, t, act, 0.016);
 }
 
 export async function check() {
@@ -130,6 +154,8 @@ export async function check() {
         if ([...(one.says ?? []), one.laugh ?? '', one.salute?.line ?? ''].some((s) => [...String(s)].length > 24)) throw new Error('says 每句最多 24 个字');
         const k = buildPerson(one);
         if (k.count() > MAX_POINTS) throw new Error('小人太复杂了');
+        checkTalk(one, files('people').map((p) => p.id));
+        tryLive(one, k);
         if (one.at && !nums(one.at, 2)) throw new Error('at 要写成 [数字, 数字]');
       }
       out.people.push({ id, def });

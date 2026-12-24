@@ -212,7 +212,7 @@ function hat(k, L) {
   }
 }
 
-// 每一帧摆姿势。act: idle 站着、walk 走路、sit 坐着、wave 招手、work 低头忙、laugh 举手狂笑、sneak 偷偷跟着、stab 戳人、ouch 被戳到跳起来、raise 双手举牌、bow 举着牌鞠躬、caged 被关着拍玻璃、panic 被关着又受惊、zap 被电、charred 烧焦了呆住
+// 每一帧摆姿势。act: idle 站着、walk 走路、sit 坐着、wave 招手、work 低头忙、laugh 举手狂笑、sneak 偷偷跟着、stab 戳人、ouch 被戳到跳起来、raise 双手举牌、bow 举着牌鞠躬、caged 被关着拍玻璃、panic 被关着又受惊、zap 被电、charred 烧焦了呆住、talk 站着说话
 export function pose(p, act, t, seed = 0) {
   const s = t + seed * 7.3;
   const ease = (o, k, v, r = 0.25) => { o.rotation[k] += (v - o.rotation[k]) * r; };

@@ -1,5 +1,7 @@
 // Yuki。造型已经设计好了：Yuki 加入时只要在 git 补上 GitHub 名字，没说要换就别动样子。
 // 灵感来自动画里元气满满的龙族魔王：粉色双马尾、小红角、龙翅膀，现在穿的是龙女战斗服。
+// 设定：正在假扮朱拉大森林的盟主，到处招募暗黑使者。身边跟着两只小飞龙。
+// 个性：自信爆棚、怕无聊、爱打架、一罐蜂蜜就能收买，拿到蜂蜜的都叫挚友。
 const HAIR = '#f7a3c6';
 const TIP = '#fcc9dd';
 const WING = '#7a4fb0';
@@ -7,6 +9,48 @@ const CLOTH = '#3a2b55';   // 底下的深紫布料和护手
 const ARMOR = '#d23b55';   // 红色铠甲
 const RED = '#d5304c';     // 龙角、龙爪
 const GEM = '#7fe3f0';     // 胸前的宝石
+
+// 两只小飞龙：一只火、一只水。side 是平时飞在哪一边
+const DRAGONS = [
+  { id: 'fire', side: -1, skin: '#ff9640', belly: '#ffe3a1', wing: '#e2453f', horn: '#fff0c9', breath: ['#ff7a2e', '#ffe36b'] },
+  { id: 'water', side: 1, skin: '#3fb9c6', belly: '#d9fbf2', wing: '#3d6fd0', horn: '#fff0c9', breath: ['#58c8ff', '#e6fbff'] },
+];
+
+const oval = (w, h) => Array.from({ length: 12 }, (_, i) => [Math.cos((i * Math.PI) / 6) * w, Math.sin((i * Math.PI) / 6) * h]);
+
+function drawDragon(kit, { id, side, skin, belly, wing, horn, breath }) {
+  const d = kit.part(id, [side, 1.1, 0]);
+  // 圆身体、浅色肚子、短手短脚
+  d.ball(skin, [0.26, 0.27, 0.3], [0, -0.14, -0.02]);
+  d.ball(belly, [0.19, 0.21, 0.16], [0, -0.125, 0.07], { line: false });
+  for (const s of [-1, 1]) {
+    d.ball(skin, [0.09, 0.12, 0.1], [s * 0.075, -0.2, 0.03]);
+    d.ball(skin, [0.065, 0.065, 0.09], [s * 0.1, -0.04, 0.12]);
+  }
+  // 大头、短鼻子、两只角
+  d.ball(skin, [0.32, 0.28, 0.29], [0, 0.07, 0.09]);
+  d.ball(skin, [0.19, 0.13, 0.15], [0, 0.085, 0.2]);
+  for (const s of [-1, 1]) {
+    d.flat('ink', oval(0.036, 0.05), 0.03, [s * 0.09, 0.235, 0.208], { line: false, tilt: [-16, s * 28, 0] });
+    d.flat('white', oval(0.015, 0.018), 0.03, [s * 0.09 - 0.008, 0.252, 0.217], { line: false, glow: true, tilt: [-16, s * 28, 0] });
+    d.tube(horn, [0.036, 0.005, 0.12], [s * 0.085, 0.31, 0.04], { tilt: [-26, 0, s * -16], round: 0.004, sides: 8 });
+  }
+  // 尾巴，末端一个尖
+  const tail = [[0, -0.07, -0.13], [0, -0.13, -0.26], [0, -0.08, -0.37], [0, 0.02, -0.42]];
+  for (let i = 0; i < 3; i++) d.bar(skin, tail[i], tail[i + 1], 0.062 - i * 0.015, { end: 0.047 - i * 0.015 });
+  d.tube(wing, [0.06, 0.004, 0.12], [0, 0.02, -0.43], { round: 0.004, sides: 6 });
+  // 蝙蝠翅膀，会拍
+  const shape = [[0, 0.03], [0.1, 0.17], [0.31, 0.21], [0.42, 0.09], [0.32, 0.07], [0.27, -0.04], [0.17, 0.02], [0.1, -0.07], [0, -0.04]];
+  for (const s of [-1, 1]) d.part(`${id}${s < 0 ? 'R' : 'L'}`, [s * 0.09, 0.04, -0.09]).flat(wing, shape.map(([x, y]) => [x * s, y]), 0.026);
+  // 喷出来的一小口，开心的时候才有
+  const puff = d.part(`${id}Puff`, [0, 0.13, 0.29]);
+  puff.tube(breath[0], [0.012, 0.075, 0.2], [0, -0.1, 0.1], { tilt: [90, 0, 0], round: 0.03, sides: 10, glow: true, line: false });
+  puff.ball(breath[0], [0.17, 0.17, 0.17], [0, -0.085, 0.23], { glow: true, line: false });
+  puff.ball(breath[1], [0.1, 0.1, 0.1], [0, -0.05, 0.27], { glow: true, line: false });
+}
+
+const TURN = Math.PI * 2;
+const near = (a, b) => a + Math.round((b - a) / TURN) * TURN; // 换成离 b 最近的同一个方向
 
 export default {
   name: 'Yuki',
@@ -23,9 +67,63 @@ export default {
     shoeColor: ARMOR,
     hat: 'none',
   },
-  says: ['我来啦！一起玩吧！', '哼哼，我可是很厉害的', '有没有蜂蜜？', '谁要跟我比一场？'],
+  says: [
+    '哇哈哈哈！朱拉大森林盟主驾到！',
+    '见到本盟主，还不快献上蜂蜜？',
+    '假扮？才、才没有假扮！',
+    '嘘，真正的盟主今天请假',
+    '诚征暗黑使者，包吃蜂蜜！',
+    '好无聊——谁来跟我打一场？',
+    '放心，我会手下留情的，大概',
+    '必杀技……啊，在屋里放会挨骂',
+    '我是最强的！不信你问飞龙',
+    '开会好闷，可以直接开打吗？',
+  ],
+  // 被访客点到
+  poked: [
+    '干嘛？想当我的暗黑使者？',
+    '大胆！……再戳一下也可以',
+    '感受到盟主的威严了吧！',
+    '有蜂蜜的话，我们就是挚友！',
+    '飞龙，上！……轻轻咬就好',
+  ],
+  // 有人喊「盟主」的时候怎么回
+  hailed: ['免礼！（呼，没被发现）', '很好！赏你一口蜂蜜', '再喊大声一点！哇哈哈哈！'],
+  // 遇到认识的人，走过去聊两句
+  chats: [
+    { who: 'owner', lines: [
+      { me: '挚友！今天有蜂蜜吗？', act: 'wave' },
+      { them: '有，拿了就不能拆房子' },
+      { me: '哇哈哈哈！一言为定！', act: 'laugh' },
+    ] },
+    { who: 'owner', lines: [
+      { me: '来比一场！我只用一根手指' },
+      { them: '那你轻一点哦……' },
+      { me: '好，轻轻的——', act: 'stab' },
+      { them: '💥 这叫轻轻的？！', act: 'ouch' },
+      { me: '咦？我没用力啊' },
+    ] },
+    { who: 'owner', lines: [
+      { me: '你看，我像不像盟主？' },
+      { them: '像，就是鼻孔抬太高' },
+      { me: '盟主都是这样的！', act: 'laugh' },
+    ] },
+    { who: 'aguang', lines: [
+      { me: '你！要不要当暗黑使者？' },
+      { them: '要！有工资吗？' },
+      { me: '工资是蜂蜜，做得好有两罐' },
+      { them: '嘿嘿嘿，成交', act: 'laugh' },
+    ] },
+    { who: 'aguang', lines: [
+      { me: '你在楼下偷偷做什么？' },
+      { them: '没、没什么，在泡茶' },
+      { me: '泡茶会冒绿烟吗？！' },
+    ] },
+  ],
 
-  wear({ head, body }) {
+  wear({ head, body, kit }) {
+    for (const d of DRAGONS) drawDragon(kit, d);
+
     // 双马尾：一整条，发尾颜色浅一点，绑黑色蝴蝶结
     for (const s of [-1, 1]) {
       const o = { tilt: [-11, 0, s * 17] };
@@ -89,5 +187,31 @@ export default {
       body.bar('ink', [s * 0.06, 0.54, -0.19], [s * 0.441, 1.08, -0.41], 0.026, { end: 0.014 });
       body.tube(RED, [0.024, 0.003, 0.09], [s * 0.441, 1.07, -0.41], { round: 0.003, sides: 6, tilt: [0, 0, s * -20] });
     }
+  },
+
+  // 飞龙平时守在左右，走路时跟在后面，她一得意就绕着她转圈、喷一口
+  live(parts, t, act, dt) {
+    const party = act === 'laugh' || act === 'stab';
+    const go = Math.min(1, dt * 6);
+    DRAGONS.forEach(({ id, side }, i) => {
+      const p = parts[id];
+      const s = t + i * 1.7;
+      const a = t * 3 + (i ? Math.PI : 0);
+      const to = party ? [Math.sin(a) * 1.05, 1.32 + Math.sin(s * 3) * 0.1, Math.cos(a) * 1.05]
+        : act === 'walk' ? [side * 0.8, 1.2 + Math.sin(s * 3) * 0.06, -0.5]
+          : [side * (0.98 + Math.sin(s * 0.8) * 0.06), 1.16 + Math.sin(s * 1.7) * 0.09, 0.12 + Math.sin(s * 0.6) * 0.16];
+      p.position.x += (to[0] - p.position.x) * go;
+      p.position.y += (to[1] - p.position.y) * go;
+      p.position.z += (to[2] - p.position.z) * go;
+      const face = party ? a + Math.PI / 2 : act === 'walk' ? 0 : side * 0.25 + Math.sin(s * 0.5) * 0.35;
+      p.rotation.y += (near(face, p.rotation.y) - p.rotation.y) * go;
+      p.rotation.x += ((party || act === 'walk' ? 0.25 : 0) - p.rotation.x) * go;
+      const flap = 0.3 + Math.sin(s * (party || act === 'walk' ? 17 : 11)) * 0.55;
+      parts[`${id}L`].rotation.z = flap;
+      parts[`${id}R`].rotation.z = -flap;
+      const puff = Math.max(0, Math.sin(s * 3.5));
+      parts[`${id}Puff`].visible = party && puff > 0.05;
+      parts[`${id}Puff`].scale.setScalar(0.3 + puff * 0.8);
+    });
   },
 };

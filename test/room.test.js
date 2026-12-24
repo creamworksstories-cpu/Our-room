@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Kit, shapes } from '../site/kit.js';
 import { placeAll, problems, walkMap, route, cellAt, nearestFree, seatsOf, jobsOf, cageOf, resetOf, shock, fry } from '../site/layout.js';
-import { check, tryBuild } from '../tools/check.mjs';
+import { check, checkTalk, tryBuild } from '../tools/check.mjs';
 import { readTune, readSong } from '../site/music.js';
 
 const room = { size: [10, 10], height: 4, door: { wall: 'left', at: 7.6 } };
@@ -134,6 +134,18 @@ test('曲子的音高和拍子都对，写错会报出来', () => {
   for (const wrong of ['H4', 'A', 'A4:0', '']) assert.throws(() => readTune(wrong), /看不懂音符/);
   assert.throws(() => readSong({ tunes: ['A4'] }), /music/);
   assert.throws(() => readSong({ beat: 1, tunes: ['-'] }), /没有音符/);
+});
+
+test('小人说的话和聊的天，写错会报出来', () => {
+  const chat = (...lines) => ({ chats: [{ who: 'mei', lines }] });
+  checkTalk({ poked: ['干嘛？'], hailed: ['免礼！'], ...chat({ me: '在吗？' }, { them: '在', act: 'wave' }) }, ['mei']);
+  checkTalk({}, []);
+  assert.throws(() => checkTalk(chat({ me: '在吗？' }), ['ming']), /没有「mei」/);
+  assert.throws(() => checkTalk(chat({ me: '长'.repeat(25) }), ['mei']), /24/);
+  assert.throws(() => checkTalk(chat({ me: '一', them: '二' }), ['mei']), /只写/);
+  assert.throws(() => checkTalk(chat({ me: '一', act: 'work' }), ['mei']), /act/);
+  assert.throws(() => checkTalk(chat(), ['mei']), /lines/);
+  assert.throws(() => checkTalk({ poked: '干嘛？' }, []), /poked/);
 });
 
 test('画错的东西会报出来', () => {
