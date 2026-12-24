@@ -68,7 +68,7 @@ export async function start(manifest, base) {
   const labels = $('labels');
   const looks = new Map(patterns.map((p) => [p.id, p.def]));
   let t = 0; // 网页打开了几秒
-  const poke = (v) => { v.poked = t; }; // 东西被点到、或有人在用它，live 会知道
+  const poke = (v) => { v.poked = t; v.rattle(); }; // 东西被点到、或有人在用它，live 会知道
 
   // 一层楼：壳、格子、东西和人。没在看的那层整个藏起来，也不会动
   function buildFloor(room, things, people, list) {
@@ -94,6 +94,7 @@ export async function start(manifest, base) {
       } catch (e) { console.error(p.id, e); broken.push(p.id); }
     }
     const life = moveIn(people, placed, room, still, (key) => poke(views.find((v) => v.place.key === key)));
+    for (const v of views) v.rattle = () => life.rattle(v.place.key, t);
     const layer = el('div', 'layer');
     for (const p of life.folk) {
       p.view.object.userData.pick = { kind: 'person', person: p, view: p.view };

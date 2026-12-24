@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Kit, shapes } from '../site/kit.js';
-import { placeAll, problems, walkMap, route, cellAt, nearestFree, seatsOf, jobsOf } from '../site/layout.js';
+import { placeAll, problems, walkMap, route, cellAt, nearestFree, seatsOf, jobsOf, cageOf, shock } from '../site/layout.js';
 import { check, tryBuild } from '../tools/check.mjs';
 import { readTune, readSong } from '../site/music.js';
 
@@ -71,6 +71,26 @@ test('做事的位置跟着东西转，而且面向它', () => {
   near([at(0).x, at(0).y], [5, 6.5]);
   near([at(1).x, at(1).y], [6.5, 5]);
   for (const j of [at(0), at(1)]) near([j.x + Math.sin(j.face) * 1.5, j.y + Math.cos(j.face) * 1.5], [5, 5]);
+});
+
+test('被关的人待在舱里，舱搬走或转身都跟着', () => {
+  const tank = (more) => placeAll([thing('tank', { at: [4, 0], size: [2, 1, 2], cage: { who: 'ming', at: [0.5, 0.3, 0], face: 45 }, ...more })]);
+  const a = cageOf(tank(), 'ming');
+  assert.deepEqual([a.key, a.x, a.y, a.h], ['tank', 5.5, 0.5, 0.3]);
+  const b = cageOf(tank({ turn: 1 }), 'ming');
+  assert.ok(Math.abs(b.x - 4.5) < 1e-9 && Math.abs(b.y - 0.5) < 1e-9);
+  assert.ok(Math.abs(b.face - a.face - Math.PI / 2) < 1e-9);
+  assert.equal(cageOf(tank(), 'mei'), null);
+});
+
+test('每 5 秒电一次，一次 1.2 秒，骨头一次只闪两下', () => {
+  const at = (t) => shock(t, 5);
+  assert.equal(at(0), null);
+  assert.equal(at(3.7), null);
+  assert.ok(at(3.9) && at(4.95) && at(8.9) && !at(5.1));
+  let flashes = 0;
+  for (let t = 0, was = false; t < 5; t += 0.01) { const now = !!at(t)?.bones; if (now && !was) flashes++; was = now; }
+  assert.equal(flashes, 2);
 });
 
 test('每种形状的尺寸和位置都对', () => {

@@ -1,26 +1,72 @@
-import { base } from '../tank.js';
+import { shock } from '../../../site/layout.js';
+import { tank, bubbles } from '../tank.js';
 
+const EVERY = 5; // 几秒电一次
+
+// 三号（史莱姆）跑掉以后，舱被 Liren 用胶带补好，换了新住客。
+// 想放人出来：把 cage 那一段拿掉，或把 who 换成别人的文件名。
 export default {
-  name: '三号培养舱（三号跑掉了）',
+  name: '三号培养舱（关着阿桄）',
   at: [4.8, 0.1],
   size: [1.42, 1.42, 2.8],
+  work: [[0, 1.15]],
+  cage: {
+    who: 'aguang',
+    at: [0.02, 0.36, 0.02],
+    face: 45,
+    says: ['放我出去！', '这是我的实验室啊！', 'Liren 你给我记住', '咕噜咕噜……', '一号二号，快救我', '我的毒药还我'],
+    zap: EVERY,
+    zapped: ['滋滋滋滋滋！！', '啊啊啊啊啊！', '电、电、电到了！', '我错了我错了！'],
+    ouch: ['别敲了！！', '哇啊啊啊！', '不要摇！我会晕！'],
+  },
   build(k) {
-    base(k, '三号 跑了');
-    // 碎掉的玻璃，一片高一片低
-    const high = [0.5, 0.95, 0.3, 0.2, 0.62, 0.3, 0.85, 1.3, 0.7, 1.45, 1.05, 0.7];
-    high.forEach((h, i) => {
-      const a = (i / high.length) * Math.PI * 2;
-      k.flat('screen', [[-0.13, 0], [0.13, 0], [0.13, h * 0.7], [0.03, h], [-0.13, h * 0.55]], 0.03, [Math.sin(a) * 0.49, 0.32, Math.cos(a) * 0.49], { tilt: [0, (a * 180) / Math.PI, 0], glass: true });
-    });
-    k.tube('goo', [0.46, 0.46, 0.05], [0, 0.32, 0], { glow: true, line: false });
-    // 盖子被顶开，歪歪地挂在后面的管子上
-    k.bar('bronze', [-0.42, 0.3, -0.42], [-0.42, 2.3, -0.42], 0.045);
-    k.tube('iron', [0.42, 0.44, 0.16], [-0.14, 2.24, -0.1], { tilt: [0, 45, -26] });
-    k.tube('iron', [0.3, 0.14, 0.14], [-0.08, 2.38, -0.06], { tilt: [0, 45, -26] });
-    // 从缺口流下来的黏液
-    for (const [a, h] of [[4, 0.26], [14, 0.32], [80, 0.2]]) {
-      const [x, z] = [Math.sin((a * Math.PI) / 180), Math.cos((a * Math.PI) / 180)];
-      k.bar('goo', [x * 0.6, 0.32, z * 0.6], [x * 0.62, 0.34 - h, z * 0.62], 0.05, { line: false });
+    tank(k, '三号 阿桄', '#a5ecff', '#2c6f9e');
+    // 新换的盖子拴上大锁
+    const S = Math.SQRT1_2;
+    const front = (r, x = 0) => [S * r + S * x, S * r - S * x]; // 正面：离中心多远、偏右多少
+    const [lx, lz] = front(0.62);
+    k.box('gold', [0.3, 0.25, 0.12], [lx, 2.16, lz], { tilt: [0, 45, 0], round: 0.04 });
+    k.ring('steel', [0.09, 0.024], [lx, 2.37, lz], { tilt: [90, 45, 0] });
+    const [hx, hz] = front(0.69);
+    k.ball('ink', [0.07, 0.08, 0.03], [hx, 2.26, hz], { tilt: [0, 45, 0], line: false });
+    k.box('ink', [0.03, 0.08, 0.03], [hx, 2.21, hz], { tilt: [0, 45, 0], line: false, round: 0.005 });
+    // 之前碎过，用胶带交叉贴住
+    for (const [x, y, n] of [[-0.36, 0.62, 1], [0.34, 1.5, 0.8]]) {
+      const [tx, tz] = front(0.53, x);
+      for (const roll of [38, -42]) k.box('sand', [0.3 * n, 0.075, 0.016], [tx, y, tz], { tilt: [0, 45, roll], round: 0.006, line: false });
     }
+    // 闪电：三种形状轮流出现，一直有一种亮着，所以不会一明一暗地闪
+    const bolt = (part, points, r) => { for (let i = 1; i < points.length; i++) { const [a, b] = [points[i - 1], points[i]].map(([x, y]) => { const [px, pz] = front(0.44, x); return [px, y, pz]; }); part.bar('#ffef7a', a, b, r, { glow: true, end: r * 0.8 }); } };
+    [
+      [[[-0.3, 2.2], [-0.14, 1.86], [-0.34, 1.6], [-0.2, 1.2]], [[0.28, 2.2], [0.38, 1.8], [0.2, 1.42], [0.36, 0.95], [0.24, 0.6]]],
+      [[[0.05, 2.2], [0.26, 1.9], [0.12, 1.7], [0.36, 1.35]], [[-0.34, 2.1], [-0.2, 1.7], [-0.4, 1.3], [-0.26, 0.9], [-0.38, 0.55]]],
+      [[[-0.1, 2.2], [-0.32, 1.88], [-0.16, 1.62], [-0.38, 1.1]], [[0.34, 2.15], [0.18, 1.82], [0.4, 1.5], [0.26, 1.1], [0.38, 0.7]]],
+    ].forEach((pair, i) => { const p = k.part(`bolt${i}`); for (const points of pair) bolt(p, points, 0.03); });
+    // 被电到的瞬间看得到骨头
+    const b = k.part('bones', [0.02, 0.36, 0.02]);
+    b.ball('white', [0.6, 0.52, 0.5], [0, 0.88, 0], { glow: true });
+    b.box('white', [0.34, 0.16, 0.3], [0, 0.8, 0.06], { glow: true, round: 0.05 });
+    for (const s of [-1, 1]) {
+      b.ball('ink', [0.17, 0.2, 0.08], [s * 0.13, 1.04, 0.225], { glow: true, line: false });
+      b.bar('white', [s * 0.1, 0.62, 0], [s * 0.3, 0.86, 0.05], 0.03, { glow: true });
+      b.bar('white', [s * 0.3, 0.86, 0.05], [s * 0.4, 1.1, 0.08], 0.026, { glow: true });
+      b.bar('white', [s * 0.08, 0.3, 0], [s * 0.15, 0.04, 0.03], 0.032, { glow: true });
+      b.ball('white', [0.12, 0.07, 0.18], [s * 0.16, 0, 0.06], { glow: true });
+    }
+    b.tube('ink', [0.045, 0.01, 0.08], [0, 0.98, 0.24], { glow: true, line: false, sides: 6 });
+    for (let i = 0; i < 4; i++) b.box('ink', [0.018, 0.09, 0.02], [-0.105 + i * 0.07, 0.83, 0.215], { glow: true, line: false, round: 0.004 });
+    b.bar('white', [0, 0.28, 0], [0, 0.82, 0], 0.03, { glow: true });
+    for (const [y, r] of [[0.66, 0.17], [0.56, 0.16], [0.46, 0.13]]) b.ring('white', [r, 0.024], [0, y, 0], { glow: true });
+    b.ball('white', [0.28, 0.1, 0.16], [0, 0.27, 0], { glow: true });
+    k.light({ at: [0.45, 1.3, 0.95], color: '#7fd8ff', reach: 2.8 });
+  },
+  // 被敲到，泡泡会冒得很急；每隔几秒电一次
+  live(parts, t, night, since) {
+    bubbles(parts, t, since < 3 ? 2.4 : 1);
+    const now = shock(t, EVERY);
+    for (let i = 0; i < 3; i++) parts[`bolt${i}`].visible = !!now && Math.floor(now.s * 7) % 3 === i;
+    parts.bones.visible = !!now?.bones;
+    parts.bones.rotation.y = Math.PI / 4;
+    parts.bones.position.x = 0.02 + (now ? Math.sin(t * 61) * 0.015 : 0);
   },
 };

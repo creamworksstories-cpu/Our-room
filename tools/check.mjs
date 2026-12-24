@@ -75,6 +75,12 @@ export async function check() {
       if (typeof def.build !== 'function') throw new Error('要有 build(k)');
       if (def.music !== undefined && !Array.isArray(def.music)) throw new Error('music 要写成 [一首歌, ...]');
       def.music?.forEach(readSong);
+      if (def.cage) {
+        if (!files('people').some((p) => p.id === def.cage.who)) throw new Error(`cage.who 没有「${def.cage.who}」这个人，要写 room/people/ 里的文件名`);
+        if (def.cage.zap !== undefined && !(num(def.cage.zap) && def.cage.zap >= 3)) throw new Error('cage.zap 是几秒电一次，至少 3 秒');
+        if (def.cage.at !== undefined && !nums(def.cage.at, 3)) throw new Error('cage.at 要写成 [左右, 高, 前后]');
+        if ([def.cage.says ?? [], def.cage.ouch ?? [], def.cage.zapped ?? []].flat().some((s) => [...String(s)].length > 24)) throw new Error('cage 里的话每句最多 24 个字');
+      }
       const k = tryBuild(def);
       const n = k.count();
       total += n * (1 + (def.more?.length ?? 0));

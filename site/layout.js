@@ -172,6 +172,22 @@ export function jobsOf(placed) {
   }));
 }
 
+// 写了 cage 的东西把谁关在里面：回传那个人要待的位置和朝向，没有就是 null
+export function cageOf(placed, who) {
+  const p = placed.find((q) => !q.lost && q.def.cage?.who === who);
+  if (!p) return null;
+  const { at = [0, 0, 0], face = 0, says, ouch, zap, zapped } = p.def.cage;
+  const [ox, oy] = rotate(at[0], at[2], p.turn);
+  return { key: p.key, x: p.x + ox, y: p.y + oy, h: p.z + at[1], face: p.turn * DEG90 + (face * Math.PI) / 180, says, ouch, zap, zapped };
+}
+
+// 每隔 every 秒电一次，一次 1.2 秒。没在电就是 null；bones 是看得到骨头的瞬间
+// 骨头一秒最多闪两下，免得刺眼
+export function shock(t, every) {
+  const s = (t % every) - (every - 1.2);
+  return s < 0 ? null : { s, bones: (s > 0.2 && s < 0.48) || (s > 0.72 && s < 1) };
+}
+
 // 所有能坐的位置
 export function seatsOf(placed) {
   const out = [];
