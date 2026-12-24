@@ -10,6 +10,7 @@ import { buildDoor, haunt } from './door.js';
 import { buildScare } from './button-scare.js';
 import { buildEscape } from './escape.js';
 import { buildLurker } from './lurker.js';
+import { buildSnow } from './snow.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
@@ -57,12 +58,17 @@ export async function start(manifest, base) {
 
   const sky = new THREE.HemisphereLight('#fff6e6', '#e8b7a0', 1.7);
   const sun = new THREE.DirectionalLight('#fff3d8', 2.1);
-  sun.position.set(W / 2 - 7, 15, D / 2 + 9);
-  sun.target.position.set(W / 2, 0, D / 2);
   sun.castShadow = true;
-  const reach = Math.max(W, D) * 0.85;
-  Object.assign(sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: 50 });
-  sun.shadow.mapSize.setScalar(2048);
+  // 太阳对准现在看的房间，影子才不会糊掉
+  function sunFor({ size: [w, d] }) {
+    sun.position.set(w / 2 - 7, 15, d / 2 + 9);
+    sun.target.position.set(w / 2, 0, d / 2);
+    const reach = Math.max(w, d) * 0.85;
+    Object.assign(sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: 50 });
+    sun.shadow.camera.updateProjectionMatrix();
+  }
+  sunFor(room);
+  sun.shadow.mapSize.setScalar(Math.max(W, D) > 12 && renderer.capabilities.maxTextureSize >= 8192 && innerWidth > 860 ? 4096 : 2048);
   sun.shadow.bias = -0.0006;
   sun.shadow.normalBias = 0.03;
   sun.shadow.radius = 3;
@@ -194,6 +200,7 @@ export async function start(manifest, base) {
   let ghost = null; // 门后面的东西，下面才准备好
   let trap = null;  // 红按钮的下场，也是下面才准备好
   let outside = null; // 网页外面的人，也是
+  const snow = buildSnow($('snow'), matchMedia('(prefers-reduced-motion: reduce)').matches);
   const busy = () => ghost?.playing() || trap?.playing(); // 正在吓人，别的都不能按
   const fitZoom = () => {
     const { bounds } = here;
@@ -240,6 +247,7 @@ export async function start(manifest, base) {
     ghost?.resize(...size);
     trap?.resize(...size);
     outside?.resize();
+    snow.resize(...size);
     if (touched) aim(); else fit();
   }
   addEventListener('resize', resize);
@@ -377,6 +385,8 @@ export async function start(manifest, base) {
     here = floor;
     here.root.visible = true;
     here.layer.hidden = false;
+    sunFor(here.room);
+    document.body.classList.toggle('snow', !!here.room.snow);
     document.body.classList.toggle('below', here !== upstairs); // 不在客厅，外面的背景就不一样
     $('soil').style.background = here.room.outside ? `radial-gradient(90% 75% at 50% 46%, ${here.room.outside.join(', ')})` : '';
     const away = here !== upstairs;
@@ -558,6 +568,7 @@ export async function start(manifest, base) {
       if (v.place.def.live && !dead.has(v)) { try { v.place.def.live(v.parts, t, night, t - v.poked, v.place.def.trap ? trap.since() : life.inside(v.place.key, t), real); } catch (e) { console.error(v.place.key, e); dead.add(v); } }
     }
     outside.step(dt, t);
+    snow.step(dt, !!here.room.snow);
     if (here === upstairs) {
       const line = lurker?.step(dt, t);
       if (line && !whisper.isConnected) upstairs.layer.append(whisper);

@@ -142,6 +142,28 @@ export default {
         c.fillRect(0, h - 16, w, 16);
       },
     });
+    // 外面在下雪：飘在风景前面，窗台上也积了一点
+    k.picture({
+      size: [5.1, 3.5],
+      at: [0, 0.12, 0.03],
+      glow: true,
+      every: 0.1,
+      draw(c, w, h, t, night) {
+        c.clearRect(0, 0, w, h);
+        c.fillStyle = night ? '#e6ecff' : '#ffffff';
+        for (let i = 0; i < 110; i++) {
+          const near = (i % 10) / 9;
+          const x = (i * 97.3 + t * (3 + near * 6) + Math.sin(t * 0.9 + i) * 7) % (w + 10) - 5;
+          const y = (i * 61.7 + t * (16 + near * 30)) % (h + 10) - 5;
+          c.globalAlpha = 0.55 + near * 0.4;
+          c.beginPath(); c.arc(x, y, 1.3 + near * 2.1, 0, 7); c.fill();
+        }
+        c.globalAlpha = 1;
+        c.beginPath(); c.moveTo(0, h);
+        for (let x = 0; x <= w; x += 6) c.lineTo(x, h - 13 - Math.sin(x * 0.021) * 4 - Math.sin(x * 0.057) * 2);
+        c.lineTo(w, h); c.fill();
+      },
+    });
     const frame = '#6d4a35';
     for (const y of [0, 3.6]) k.box(frame, [5.3, 0.13, 0.14], [0, y, 0.07]);
     for (const x of [-2.6, 0, 2.6]) k.box(frame, [0.13, 3.66, 0.14], [x, 0.03, 0.07]);

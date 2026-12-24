@@ -16,6 +16,7 @@ const POP = 0.55;  // 应征者冒出来、消失要几秒
 // use(哪样东西)：有小人用了它。guests：会从召唤法阵冒出来应征的人，一开始都不在
 export function moveIn(people, placed, room, still, use, guests = []) {
   const map = walkMap(placed, room);
+  const roomy = Math.max(...room.size) / 10; // 房间大，隔远一点也会走过去打招呼、聊天
   const seats = seatsOf(placed);
   const jobs = jobsOf(placed);
   const circle = placed.find((p) => p.def.summons);
@@ -114,7 +115,7 @@ export function moveIn(people, placed, room, still, use, guests = []) {
   // 遇到 lord：对方停下来，走到对方面前，准备举牌
   function greet(p, t) {
     const q = p.lord;
-    if (t < p.hailAt || talking(p) || talking(q) || !['idle', 'walk', 'wave'].includes(p.act) || !['idle', 'walk', 'wave', 'sit'].includes(q.act) || Math.hypot(q.x - p.x, q.y - p.y) > 4.5) return;
+    if (t < p.hailAt || talking(p) || talking(q) || !['idle', 'walk', 'wave'].includes(p.act) || !['idle', 'walk', 'wave', 'sit'].includes(q.act) || Math.hypot(q.x - p.x, q.y - p.y) > 4.5 * roomy) return;
     p.hailAt = t + 1.5; // 走不到的话，过一会儿再看
     approach(p, q, FRONT, { hail: true }, 'idle', t);
   }
@@ -140,7 +141,7 @@ export function moveIn(people, placed, room, still, use, guests = []) {
   function chat(p, t) {
     if (t < p.chatAt || p.scene || !OPEN.includes(p.act) || taken(p)) return;
     p.chatAt = t + 2; // 没找到人，过一会儿再看
-    const near = p.chats.filter(({ chat, q }) => chat !== p.told && [...OPEN, 'sit'].includes(q.act) && !taken(q) && !talking(q) && Math.hypot(q.x - p.x, q.y - p.y) < 6);
+    const near = p.chats.filter(({ chat, q }) => chat !== p.told && [...OPEN, 'sit'].includes(q.act) && !taken(q) && !talking(q) && Math.hypot(q.x - p.x, q.y - p.y) < 6 * roomy);
     if (!near.length) return;
     const { chat, q } = pick(near);
     approach(p, q, NEAR, { chat, q }, 'talk', t);

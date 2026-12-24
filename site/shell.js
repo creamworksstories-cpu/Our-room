@@ -26,6 +26,25 @@ function tile(ctx, x, y, w, h, draw) {
   ctx.restore();
 }
 
+const SNOW = '#e6f0ff'; // 偏蓝的白，白天的阳光下才不会发黄
+// 积雪：墙头一条、前面两边的地基下面一堆一堆的
+function drifts(k, W, D, H, T) {
+  const r = (n) => { const s = Math.sin(n * 91.7 + 4.3) * 9241.7; return s - Math.floor(s); };
+  k.box(SNOW, [T + 0.12, 0.13, D + T + 0.1], [-T / 2, H + 0.03, (D - T) / 2], { round: 0.05 });
+  k.box(SNOW, [W + T + 0.1, 0.13, T + 0.12], [(W - T) / 2, H + 0.03, -T / 2], { round: 0.05 });
+  for (const [side, len] of [['left', D], ['right', W]]) {
+    for (let a = 0.5, i = 0; a < len - 0.4; a += 0.9 + r(i) * 1.3, i++) {
+      const [long, tall] = [0.9 + r(i + 30) * 0.9, 0.2 + r(i + 60) * 0.12];
+      if (side === 'left') k.ball(SNOW, [T + 0.1, tall, long], [-T / 2, H + 0.04, a]); else k.ball(SNOW, [long, tall, T + 0.1], [a, H + 0.04, -T / 2]);
+    }
+    for (let a = 0.5, i = side === 'left' ? 0 : 40; a < len - 0.6; a += 0.8 + r(i + 90) * 0.8, i++) {
+      const [long, tall, out] = [1.3 + r(i + 120) * 0.9, 0.3 + r(i + 150) * 0.34, 0.55 + r(i + 180) * 0.4];
+      if (side === 'left') k.ball(SNOW, [out, tall, long], [W + 0.05, -0.64, a]); else k.ball(SNOW, [long, tall, out], [a, -0.64, D + 0.05]);
+    }
+  }
+  k.ball(SNOW, [1.3, 0.62, 1.3], [W - 0.05, -0.66, D - 0.05]); // 最前面的墙角
+}
+
 export function buildShell(room, patterns) {
   const [W, D] = room.size;
   const H = room.height;
@@ -73,6 +92,7 @@ export function buildShell(room, patterns) {
   for (const [side, len] of [['left', D], ['right', W]]) {
     if (room.door?.wall === side) { skirt(0, doorAt[0], side); skirt(doorAt[1], len, side); } else skirt(0, len, side);
   }
+  if (room.snow) drifts(k, W, D, H, T);
   const shell = toObject(k);
   shell.object.traverse((o) => { o.castShadow = false; o.raycast = () => {}; });
   root.add(shell.object);
